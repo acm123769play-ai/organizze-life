@@ -1,7 +1,25 @@
-import type { Table } from 'dexie';
-import { db } from '@/data/db';
-import { requireUserId, USER_TABLES, type TableName } from '@/data/api';
+import { clearDataCache, listAll, requireUserId, rowFromDb, rowToDb, USER_TABLES, type TableName } from '@/data/api';
+import { requireSupabase } from '@/lib/supabase';
 import type { Settings } from '@/types';
+
+const PG_TABLE: Record<TableName, string> = {
+  accounts: 'accounts',
+  categories: 'categories',
+  transactions: 'transactions',
+  debts: 'debts',
+  debtPayments: 'debt_payments',
+  studyPlans: 'study_plans',
+  subjects: 'subjects',
+  topics: 'topics',
+  studySessions: 'study_sessions',
+  studySchedules: 'study_schedules',
+  assessments: 'assessments',
+  goals: 'goals',
+  events: 'events',
+  workPrompts: 'work_prompts',
+  workTasks: 'work_tasks',
+  workTimeEntries: 'work_time_entries',
+};
 
 export interface BackupPayload {
   version: 1;
@@ -12,15 +30,16 @@ export interface BackupPayload {
 
 export async function exportUserBackup(): Promise<BackupPayload> {
   const userId = requireUserId();
+  const sb = requireSupabase();
   const data: Partial<Record<TableName, Record<string, unknown>[]>> = {};
   for (const t of USER_TABLES) {
-    data[t] = (await db[t].where('userId').equals(userId).toArray()) as unknown as Record<string, unknown>[];
+    data[t] = (await listAll(t)) as unknown as Record<string, unknown>[];
   }
-  const settings = await db.settings.get(userId);
+  const { data: settingsRow } = await sb.from('settings').select('*').eq('user_id', userId).maybeSingle();
   return {
     version: 1,
     exportedAt: new Date().toISOString(),
-    settings,
+    settings: settingsRow ? rowFromDb<Settings>(settingsRow as Record<string, unknown>) : undefined,
     data,
   };
 }
@@ -34,28 +53,32 @@ export function parseBackupFile(raw: string): BackupPayload {
 }
 
 /**
- * Restore a backup for the currently signed-in user.
- * Replaces all records in user tables and re-scopes `userId` to the current user
- * so backups can be restored across devices or new accounts cleanly.
+ * Restore a backup for the currently signed-in user in Supabase.
  */
 export async function restoreUserBackup(payload: BackupPayload): Promise<void> {
   const userId = requireUserId();
-  const tables = [...USER_TABLES.map((t) => db[t]), db.settings];
-  await db.transaction('rw', tables, async () => {
-    for (const t of USER_TABLES) {
-      await db[t].where('userId').equals(userId).delete();
-      const rows = payload.data[t];
-      if (Array.isArray(rows) && rows.length > 0) {
-        const rescoped = rows
-          .filter((r) => r && typeof r === 'object' && typeof r.id === 'string')
-          .map((r) => ({ ...r, userId }));
-        if (rescoped.length > 0) {
-          await (db[t] as unknown as Table<Record<string, unknown>, string>).bulkPut(rescoped);
-        }
+  const sb = requireSupabase();
+
+  for (const t of USER_TABLES) {
+    const pgTable = PG_TABLE[t];
+    await sb.from(pgTable).delete().eq('user_id', userId);
+    const rows = payload.data[t];
+    if (Array.isArray(rows) && rows.length > 0) {
+      const rescoped = rows
+        .filter((r) => r && typeof r === 'object' && typeof r.id === 'string')
+        .map((r) => rowToDb({ ...r, userId }));
+      if (rescoped.length > 0) {
+        const { error } = await sb.from(pgTable).upsert(rescoped);
+        if (error) throw new Error(error.message);
       }
     }
-    if (payload.settings && typeof payload.settings === 'object') {
-      await db.settings.put({ ...payload.settings, userId, updatedAt: new Date().toISOString() });
-    }
-  });
+  }
+
+  if (payload.settings && typeof payload.settings === 'object') {
+    await sb
+      .from('settings')
+      .upsert(rowToDb({ ...payload.settings, userId, updatedAt: new Date().toISOString() }), { onConflict: 'user_id' });
+  }
+
+  clearDataCache();
 }

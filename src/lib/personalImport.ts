@@ -1,5 +1,5 @@
 import { bulkCreate, listAll, transaction } from '@/data/api';
-import { today } from './dates';
+import { addDaysISO, today } from './dates';
 import type { NewEntity, PaymentMethod, Transaction, WorkPrompt, WorkTask, WorkTimeEntry } from '@/types';
 
 type RawRow = {
@@ -83,6 +83,8 @@ export async function importPersonalBase(): Promise<{ txCount: number; workCount
   const accounts = await listAll('accounts');
   const existingTx = await listAll('transactions');
   const existingPrompts = await listAll('workPrompts');
+  const existingTasks = await listAll('workTasks');
+  const existingEntries = await listAll('workTimeEntries');
 
   const catByName = new Map(categories.map((c) => [`${c.kind}:${c.name.toLowerCase()}`, c.id]));
   const defaultAcc = accounts.find((a) => !a.archived)?.id ?? null;
@@ -142,41 +144,38 @@ export async function importPersonalBase(): Promise<{ txCount: number; workCount
         ];
 
   const todayISO = today();
-  const tasksToAdd: NewEntity<WorkTask>[] =
-    existingPrompts.length > 0
-      ? []
-      : [
-          {
-            title: 'Resolver chamados para apresentar na quinta e sexta-feira',
-            description: 'Priorizar chamados pendentes antes das apresentações de quinta e sexta.',
-            project: 'Zendesk / Service Desk',
-            priority: 'high',
-            dueDate: todayISO,
-            status: 'pending',
-          },
-          {
-            title: 'Desenvolver relatório BI de clientes (boletos, acessos, horas e cross-sell FTP)',
-            description: 'Criar chamado e implementar painel BI com imagens dos produtos do FTP.',
-            project: 'BI / Portal do Cliente',
-            priority: 'high',
-            dueDate: todayISO,
-            status: 'in_progress',
-          },
-        ];
+  const tomorrowISO = addDaysISO(todayISO, 1);
+  const existingTaskTitles = new Set(existingTasks.map((t) => t.title.toLowerCase()));
+  const tasksToAdd: NewEntity<WorkTask>[] = [
+    {
+      title: 'Resolver chamados para apresentar na quinta e sexta-feira',
+      description: 'Priorizar chamados pendentes antes das apresentações de quinta e sexta.',
+      project: 'Zendesk / Service Desk',
+      priority: 'high' as const,
+      dueDate: tomorrowISO,
+      status: 'pending' as const,
+    },
+    {
+      title: 'Desenvolver relatório BI de clientes (boletos, acessos, horas e cross-sell FTP)',
+      description: 'Criar chamado e implementar painel BI com imagens dos produtos do FTP.',
+      project: 'BI / Portal do Cliente',
+      priority: 'high' as const,
+      dueDate: tomorrowISO,
+      status: 'in_progress' as const,
+    },
+  ].filter((t) => !existingTaskTitles.has(t.title.toLowerCase()));
 
-  const entriesToAdd: NewEntity<WorkTimeEntry>[] =
-    existingPrompts.length > 0
-      ? []
-      : [
-          {
-            date: todayISO,
-            activity: 'Ida ao Pollen Chapecó',
-            project: 'Pollen Chapecó',
-            startTime: '10:00',
-            endTime: '16:00',
-            minutes: 360,
-          },
-        ];
+  const existingEntrySigs = new Set(existingEntries.map((e) => `${e.date}|${e.activity.toLowerCase()}`));
+  const entriesToAdd: NewEntity<WorkTimeEntry>[] = [
+    {
+      date: todayISO,
+      activity: 'Ida ao Pollen Chapecó',
+      project: 'Pollen Chapecó',
+      startTime: '10:00',
+      endTime: '16:00',
+      minutes: 360,
+    },
+  ].filter((e) => !existingEntrySigs.has(`${e.date}|${e.activity.toLowerCase()}`));
 
   await transaction(['transactions', 'workPrompts', 'workTasks', 'workTimeEntries'], async () => {
     if (txToAdd.length) await bulkCreate('transactions', txToAdd);

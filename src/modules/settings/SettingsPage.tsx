@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Copy, Download, Edit2, KeyRound, Plus, Trash2, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, Edit2, KeyRound, Plus, Trash2, Upload } from 'lucide-react';
 import {
   Button,
   Card,
@@ -519,17 +519,15 @@ function BackupTab() {
 }
 
 function ProfileTab() {
-  const { user, updateProfile, changePassword, generateNewRecoveryKey, logout, deleteAccount } = useAuth();
+  const { user, updateProfile, changePassword, sendPasswordReset, logout, deleteAccount } = useAuth();
   const navigate = useNavigate();
   const run = useAction();
-  const toast = useToast();
 
   const [name, setName] = useState(user?.name ?? '');
   const [curPw, setCurPw] = useState('');
   const [newPw, setNewPw] = useState('');
   const [delPw, setDelPw] = useState('');
   const [delOpen, setDelOpen] = useState(false);
-  const [generatedKey, setGeneratedKey] = useState<string | null>(null);
 
   const saveName = async (e: FormEvent) => {
     e.preventDefault();
@@ -582,46 +580,24 @@ function ProfileTab() {
       </Card>
 
       <Card className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <KeyRound className="h-4 w-4 text-brand-700" />
-            <h3 className="text-sm font-semibold text-slate-900">Chave de recuperação de senha</h3>
-          </div>
-          <span className="text-xs font-medium text-slate-500">
-            {user?.hasRecoveryKey ? 'Chave ativa' : 'Não gerada'}
-          </span>
+        <div className="flex items-center gap-2">
+          <KeyRound className="h-4 w-4 text-brand-700" />
+          <h3 className="text-sm font-semibold text-slate-900">Recuperação de senha</h3>
         </div>
         <p className="text-sm text-slate-500">
-          Gere e guarde sua chave de recuperação para redefinir a senha caso esqueça. Por segurança, ela é exibida apenas no momento da geração.
+          Caso precise redefinir sua senha em outro dispositivo, enviaremos um link seguro para <strong>{user?.email}</strong>.
         </p>
-        {generatedKey && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50 p-3">
-            <code className="text-sm font-semibold tracking-wide text-brand-900">{generatedKey}</code>
-            <Button
-              size="sm"
-              variant="secondary"
-              icon={<Copy className="h-3.5 w-3.5" />}
-              onClick={() => {
-                void navigator.clipboard.writeText(generatedKey);
-                toast.success('Chave copiada');
-              }}
-            >
-              Copiar
-            </Button>
-          </div>
-        )}
         <div className="flex justify-end">
           <Button
             variant="secondary"
             onClick={() =>
               void run(async () => {
-                const key = await generateNewRecoveryKey();
-                setGeneratedKey(key);
-                return key;
-              }, 'Nova chave de recuperação gerada')
+                if (user?.email) await sendPasswordReset(user.email);
+                return true;
+              }, 'Link de redefinição enviado para seu e-mail')
             }
           >
-            {user?.hasRecoveryKey ? 'Gerar nova chave' : 'Gerar chave de recuperação'}
+            Enviar link de redefinição
           </Button>
         </div>
       </Card>
@@ -630,7 +606,7 @@ function ProfileTab() {
         <Button
           variant="secondary"
           onClick={() => {
-            logout();
+            void logout();
             navigate('/login');
           }}
         >
@@ -643,7 +619,7 @@ function ProfileTab() {
 
       <Modal open={delOpen} onClose={() => setDelOpen(false)} title="Excluir conta?" size="sm">
         <form onSubmit={handleDelete} className="space-y-4">
-          <p className="text-sm text-slate-600">Todos os seus dados neste dispositivo serão removidos permanentemente. Digite sua senha para confirmar.</p>
+          <p className="text-sm text-slate-600">Todos os seus dados salvos serão removidos permanentemente. Digite sua senha para confirmar.</p>
           <Input label="Senha" type="password" value={delPw} onChange={(e) => setDelPw(e.target.value)} autoFocus />
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setDelOpen(false)}>
