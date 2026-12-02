@@ -7,6 +7,7 @@ import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
 
 const LoginPage = lazy(() => import('@/modules/auth/LoginPage'));
 const RegisterPage = lazy(() => import('@/modules/auth/RegisterPage'));
+const ForgotPasswordPage = lazy(() => import('@/modules/auth/ForgotPasswordPage'));
 const DashboardPage = lazy(() => import('@/modules/dashboard/DashboardPage'));
 const FinancePage = lazy(() => import('@/modules/finance/FinancePage'));
 const DebtsPage = lazy(() => import('@/modules/debts/DebtsPage'));
@@ -44,6 +45,7 @@ export default function App() {
                 <Routes>
                   <Route path="/login" element={<PublicOnly><LoginPage /></PublicOnly>} />
                   <Route path="/register" element={<PublicOnly><RegisterPage /></PublicOnly>} />
+                  <Route path="/forgot-password" element={<PublicOnly><ForgotPasswordPage /></PublicOnly>} />
                   <Route
                     element={
                       <RequireAuth>

@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { db } from '@/data/db';
 import { setSessionUser, USER_TABLES } from '@/data/api';
-import { hashPassword, validateEmail, validatePassword, verifyPassword } from '@/lib/crypto';
+import { generateRecoveryKey, hashPassword, normalizeRecoveryKey, validateEmail, validatePassword, verifyPassword } from '@/lib/crypto';
 import { uid } from '@/lib/id';
 import { DEFAULT_CATEGORIES, MODULES } from '@/lib/constants';
 import type { Category, Settings, User } from '@/types';
@@ -14,23 +14,31 @@ import type { Category, Settings, User } from '@/types';
 
 const SESSION_KEY = 'organizze.session';
 
-type PublicUser = Pick<User, 'id' | 'name' | 'email' | 'createdAt'>;
+type PublicUser = Pick<User, 'id' | 'name' | 'email' | 'createdAt'> & { hasRecoveryKey: boolean };
 
 interface AuthCtx {
   user: PublicUser | null;
   ready: boolean;
-  register: (name: string, email: string, password: string) => Promise<void>;
+  register: (name: string, email: string, password: string) => Promise<string>;
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
   updateProfile: (name: string) => Promise<void>;
   changePassword: (current: string, next: string) => Promise<void>;
+  generateNewRecoveryKey: () => Promise<string>;
+  resetPasswordWithRecoveryKey: (email: string, recoveryKey: string, newPassword: string) => Promise<void>;
   deleteAccount: (password: string) => Promise<void>;
 }
 
 const Ctx = createContext<AuthCtx | null>(null);
 
 function toPublic(u: User): PublicUser {
-  return { id: u.id, name: u.name, email: u.email, createdAt: u.createdAt };
+  return {
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    createdAt: u.createdAt,
+    hasRecoveryKey: Boolean(u.recoveryHash && u.recoverySalt && u.recoveryIterations),
+  };
 }
 
 export function defaultSettings(userId: string): Settings {
@@ -108,6 +116,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const exists = await db.users.where('email').equals(cleanEmail).first();
       if (exists) throw new Error('Já existe uma conta com este e-mail neste dispositivo.');
       const { hash, salt, iterations } = await hashPassword(password);
+      const recoveryKey = generateRecoveryKey();
+      const rec = await hashPassword(normalizeRecoveryKey(recoveryKey));
       const u: User = {
         id: uid(),
         name: name.trim(),
@@ -115,6 +125,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         passwordHash: hash,
         salt,
         iterations,
+        recoveryHash: rec.hash,
+        recoverySalt: rec.salt,
+        recoveryIterations: rec.iterations,
         createdAt: new Date().toISOString(),
       };
       await db.transaction('rw', [db.users, db.categories, db.accounts, db.settings], async () => {
@@ -122,6 +135,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await seedUser(u.id);
       });
       applySession(u);
+      return recoveryKey;
     },
     [applySession],
   );
@@ -164,6 +178,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [user],
   );
 
+  const generateNewRecoveryKey = useCallback(async () => {
+    if (!user) throw new Error('Você precisa estar conectado.');
+    const recoveryKey = generateRecoveryKey();
+    const rec = await hashPassword(normalizeRecoveryKey(recoveryKey));
+    await db.users.update(user.id, {
+      recoveryHash: rec.hash,
+      recoverySalt: rec.salt,
+      recoveryIterations: rec.iterations,
+    });
+    setUser({ ...user, hasRecoveryKey: true });
+    return recoveryKey;
+  }, [user]);
+
+  const resetPasswordWithRecoveryKey = useCallback(
+    async (email: string, recoveryKey: string, newPassword: string) => {
+      const cleanEmail = email.trim().toLowerCase();
+      const e1 = validateEmail(cleanEmail);
+      if (e1) throw new Error(e1);
+      const err = validatePassword(newPassword);
+      if (err) throw new Error(err);
+
+      const u = await db.users.where('email').equals(cleanEmail).first();
+      if (!u || !u.recoveryHash || !u.recoverySalt || !u.recoveryIterations) {
+        throw new Error('E-mail ou chave de recuperação inválidos.');
+      }
+      const valid = await verifyPassword(
+        normalizeRecoveryKey(recoveryKey),
+        u.recoveryHash,
+        u.recoverySalt,
+        u.recoveryIterations,
+      );
+      if (!valid) {
+        throw new Error('E-mail ou chave de recuperação inválidos.');
+      }
+      const { hash, salt, iterations } = await hashPassword(newPassword);
+      await db.users.update(u.id, { passwordHash: hash, salt, iterations });
+    },
+    [],
+  );
+
   const deleteAccount = useCallback(
     async (password: string) => {
       if (!user) return;
@@ -183,8 +237,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ user, ready, register, login, logout, updateProfile, changePassword, deleteAccount }),
-    [user, ready, register, login, logout, updateProfile, changePassword, deleteAccount],
+    () => ({
+      user,
+      ready,
+      register,
+      login,
+      logout,
+      updateProfile,
+      changePassword,
+      generateNewRecoveryKey,
+      resetPasswordWithRecoveryKey,
+      deleteAccount,
+    }),
+    [user, ready, register, login, logout, updateProfile, changePassword, generateNewRecoveryKey, resetPasswordWithRecoveryKey, deleteAccount],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

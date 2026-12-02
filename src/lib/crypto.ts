@@ -46,3 +46,18 @@ export function validatePassword(pw: string): string | null {
 export function validateEmail(email: string): string | null {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? null : 'Digite um e-mail válido.';
 }
+
+/** Gera uma chave de recuperação legível (ex.: OL-A1B2-C3D4-E5F6-G7H8) usando CSPRNG. */
+export function generateRecoveryKey(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  let chars = '';
+  for (let i = 0; i < bytes.length; i++) {
+    chars += alphabet[bytes[i] % alphabet.length];
+  }
+  return `OL-${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 12)}-${chars.slice(12, 16)}`;
+}
+
+export function normalizeRecoveryKey(raw: string): string {
+  return raw.trim().toUpperCase().replace(/\s+/g, '');
+}

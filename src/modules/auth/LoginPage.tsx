@@ -47,6 +47,11 @@ export default function LoginPage() {
       <form onSubmit={submit} className="space-y-4" noValidate>
         <Input label="E-mail" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
         <Input label="Senha" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <div className="flex justify-end">
+          <Link to="/forgot-password" className="text-xs font-medium text-brand-700 hover:underline">
+            Esqueci minha senha
+          </Link>
+        </div>
         {error && <p className="rounded-lg bg-negative-soft px-3 py-2 text-sm text-negative">{error}</p>}
         <Button type="submit" block size="lg" loading={loading}>
           Entrar

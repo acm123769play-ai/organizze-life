@@ -21,6 +21,9 @@ export interface User {
   passwordHash: string; // PBKDF2-SHA256, base64
   salt: string; // base64
   iterations: number;
+  recoveryHash?: string; // PBKDF2-SHA256 da chave de recuperação
+  recoverySalt?: string;
+  recoveryIterations?: number;
   createdAt: string;
 }
 
