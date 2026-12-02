@@ -39,10 +39,11 @@ import { monthSummary } from '@/lib/finance';
 import type { Transaction, TransactionType } from '@/types';
 import { AccountsTab } from './AccountsTab';
 import { ForecastTab } from './ForecastTab';
+import { MatrixBITab } from './MatrixBITab';
 import { ReportsTab } from './ReportsTab';
 import { TransactionModal } from './TransactionModal';
 
-type Tab = 'transactions' | 'reports' | 'forecast' | 'accounts';
+type Tab = 'transactions' | 'matrix' | 'reports' | 'forecast' | 'accounts';
 
 export default function FinancePage() {
   const [params, setParams] = useSearchParams();
@@ -123,6 +124,7 @@ export default function FinancePage() {
           onChange={setTab}
           options={[
             { value: 'transactions', label: 'Lançamentos' },
+            { value: 'matrix', label: 'Painel BI' },
             { value: 'reports', label: 'Relatórios' },
             { value: 'forecast', label: 'Previsão' },
             { value: 'accounts', label: 'Contas' },
@@ -142,6 +144,7 @@ export default function FinancePage() {
           onAdd={() => setModalInitial({ type: 'expense', date: today(), paid: true })}
         />
       )}
+      {tab === 'matrix' && <MatrixBITab accounts={accounts} transactions={transactions} categories={categories} />}
       {tab === 'reports' && <ReportsTab transactions={transactions} categories={categories} accounts={accounts} />}
       {tab === 'forecast' && <ForecastTab accounts={accounts} transactions={transactions} />}
       {tab === 'accounts' && <AccountsTab accounts={accounts} transactions={transactions} />}
