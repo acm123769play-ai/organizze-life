@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { computeDebt, monthsToPayoff } from './debts';
-import type { Debt, DebtPayment } from '@/types';
+import { buildDebtMatrix, computeDebt, monthsToPayoff } from './debts';
+import type { Category, Debt, DebtPayment, Transaction } from '@/types';
 
 const base = { userId: 'u1', createdAt: '2026-01-01', updatedAt: '2026-01-01' };
 
@@ -69,5 +69,38 @@ describe('debt calculations', () => {
     expect(monthsToPayoff(100000, 25000, 0)).toBe(4);
     expect(monthsToPayoff(100000, 25000, 2)).toBe(5);
     expect(monthsToPayoff(100000, 1000, 5)).toBe(Infinity);
+  });
+
+  it('builds automated debt matrix combining credit card transactions and formal debts', () => {
+    const cats: Category[] = [{ ...base, id: 'c1', name: 'Dívidas', kind: 'expense', color: '#1e3a8a' }];
+    const txs: Transaction[] = [
+      {
+        ...base,
+        id: 't1',
+        type: 'expense',
+        description: 'Nubank (cartão de crédito)',
+        amount: 10000,
+        date: '2026-12-05',
+        categoryId: 'c1',
+        paymentMethod: 'credit',
+        paid: true,
+      },
+      {
+        ...base,
+        id: 't2',
+        type: 'expense',
+        description: 'Nubank (cartão de crédito)',
+        amount: 20000,
+        date: '2027-01-05',
+        categoryId: 'c1',
+        paymentMethod: 'credit',
+        paid: false,
+      },
+    ];
+    const m = buildDebtMatrix([debt], [], txs, cats, '2026-12', 6, '2026-12-02');
+    expect(m.rows).toHaveLength(2);
+    expect(m.totalPaid).toBe(10000);
+    expect(m.totalOutstanding).toBe(120000);
+    expect(m.payoffMonth).toBe('2027-01');
   });
 });
