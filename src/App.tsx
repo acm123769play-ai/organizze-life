@@ -14,6 +14,7 @@ const DebtDetailPage = lazy(() => import('@/modules/debts/DebtDetailPage'));
 const StudyPage = lazy(() => import('@/modules/study/StudyPage'));
 const StudyPlanPage = lazy(() => import('@/modules/study/StudyPlanPage'));
 const GoalsPage = lazy(() => import('@/modules/goals/GoalsPage'));
+const WorkPage = lazy(() => import('@/modules/work/WorkPage'));
 const CalendarPage = lazy(() => import('@/modules/calendar/CalendarPage'));
 const SettingsPage = lazy(() => import('@/modules/settings/SettingsPage'));
 
@@ -57,6 +58,7 @@ export default function App() {
                     <Route path="study" element={<StudyPage />} />
                     <Route path="study/:planId" element={<StudyPlanPage />} />
                     <Route path="goals" element={<GoalsPage />} />
+                    <Route path="work" element={<WorkPage />} />
                     <Route path="calendar" element={<CalendarPage />} />
                     <Route path="settings" element={<SettingsPage />} />
                   </Route>

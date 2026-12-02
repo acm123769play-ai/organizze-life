@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet, Link, useNavigate } from 'react-router-dom';
 import clsx from 'clsx';
-import { CalendarDays, CreditCard, Download, GraduationCap, Home, LogOut, Settings, Target, Wallet } from 'lucide-react';
+import { Briefcase, CalendarDays, CreditCard, Download, GraduationCap, Home, LogOut, Settings, Target, Wallet } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { usePWAInstall } from '@/hooks/usePWAInstall';
 import { Button, Modal } from '@/components/ui';
@@ -14,6 +14,7 @@ export const NAV = [
   { to: '/debts', label: 'Dívidas', icon: CreditCard },
   { to: '/study', label: 'Estudos', icon: GraduationCap },
   { to: '/goals', label: 'Metas', icon: Target },
+  { to: '/work', label: 'Trabalho', icon: Briefcase },
   { to: '/calendar', label: 'Agenda', icon: CalendarDays },
 ];
 
@@ -136,7 +137,7 @@ export function AppShell() {
 
       {/* Mobile bottom nav */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur safe-bottom">
-        <div className="grid grid-cols-6">
+        <div className="grid grid-cols-7">
           {NAV.map((n) => (
             <NavLink
               key={n.to}

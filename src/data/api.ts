@@ -17,6 +17,9 @@ import type {
   Subject,
   Topic,
   Transaction,
+  WorkPrompt,
+  WorkTask,
+  WorkTimeEntry,
 } from '@/types';
 import { uid } from '@/lib/id';
 
@@ -44,6 +47,9 @@ export interface EntityMap {
   assessments: Assessment;
   goals: Goal;
   events: CalendarEvent;
+  workPrompts: WorkPrompt;
+  workTasks: WorkTask;
+  workTimeEntries: WorkTimeEntry;
 }
 
 export type TableName = keyof EntityMap;
@@ -62,6 +68,9 @@ export const USER_TABLES: TableName[] = [
   'assessments',
   'goals',
   'events',
+  'workPrompts',
+  'workTasks',
+  'workTimeEntries',
 ];
 
 let currentUserId: string | null = null;

@@ -15,6 +15,9 @@ import type {
   Topic,
   Transaction,
   User,
+  WorkPrompt,
+  WorkTask,
+  WorkTimeEntry,
 } from '@/types';
 
 /**
@@ -39,6 +42,9 @@ export class AppDB extends Dexie {
   assessments!: Table<Assessment, string>;
   goals!: Table<Goal, string>;
   events!: Table<CalendarEvent, string>;
+  workPrompts!: Table<WorkPrompt, string>;
+  workTasks!: Table<WorkTask, string>;
+  workTimeEntries!: Table<WorkTimeEntry, string>;
 
   constructor(name = 'organizze-life') {
     super(name);
@@ -58,6 +64,11 @@ export class AppDB extends Dexie {
       assessments: 'id, userId, planId',
       goals: 'id, userId',
       events: 'id, userId, [userId+date]',
+    });
+    this.version(2).stores({
+      workPrompts: 'id, userId',
+      workTasks: 'id, userId',
+      workTimeEntries: 'id, userId, [userId+date]',
     });
   }
 }

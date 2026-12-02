@@ -22,6 +22,7 @@ import { useAuth } from '@/context/AuthContext';
 import { saveSettings, useSettings } from '@/context/settings';
 import { create, remove, update, useList } from '@/data/api';
 import { exportUserBackup, parseBackupFile, restoreUserBackup } from '@/lib/backup';
+import { importPersonalBase } from '@/lib/personalImport';
 import { CATEGORY_KIND_LABEL, CURRENCIES, MODULES, PALETTE } from '@/lib/constants';
 import { downloadTextFile, toCSV } from '@/lib/csv';
 import { today } from '@/lib/dates';
@@ -494,6 +495,23 @@ function BackupTab() {
         <p className="text-sm text-slate-500">Baixe todas as suas movimentações financeiras em uma planilha CSV.</p>
         <Button variant="secondary" icon={<Download className="h-4 w-4" />} onClick={exportCsv}>
           Exportar CSV
+        </Button>
+      </Card>
+
+      <Card className="space-y-3">
+        <h3 className="text-sm font-semibold text-slate-900">Importar base financeira (2026/2027) e Trabalho</h3>
+        <p className="text-sm text-slate-500">Carrega os lançamentos de 12/2026 a 11/2027 da planilha e os prompts/tarefas iniciais de trabalho sem duplicar itens já importados.</p>
+        <Button
+          variant="secondary"
+          icon={<Upload className="h-4 w-4" />}
+          onClick={() =>
+            void run(async () => {
+              const r = await importPersonalBase();
+              return r;
+            }, 'Base financeira e de trabalho importada')
+          }
+        >
+          Importar base agora
         </Button>
       </Card>
     </div>

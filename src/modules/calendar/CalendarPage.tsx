@@ -45,7 +45,7 @@ import { computeDebt, upcomingInstallments } from '@/lib/debts';
 import type { CalendarEvent } from '@/types';
 
 type ViewMode = 'month' | 'week' | 'day';
-type SourceFilter = 'all' | 'personal' | 'study' | 'finance' | 'debts' | 'goals';
+type SourceFilter = 'all' | 'personal' | 'work' | 'study' | 'finance' | 'debts' | 'goals';
 
 interface UnifiedItem {
   id: string;
@@ -64,6 +64,7 @@ interface UnifiedItem {
 const SOURCE_LABELS: { value: SourceFilter; label: string }[] = [
   { value: 'all', label: 'Todos' },
   { value: 'personal', label: 'Tarefas e Eventos' },
+  { value: 'work', label: 'Trabalho' },
   { value: 'study', label: 'Estudos' },
   { value: 'finance', label: 'Finanças' },
   { value: 'debts', label: 'Dívidas' },
@@ -100,6 +101,7 @@ export default function CalendarPage() {
   const assessments = useList('assessments');
   const plans = useList('studyPlans');
   const goals = useList('goals');
+  const workTasks = useList('workTasks');
   const { parents: eventCats, byId: catById } = useCategories('event');
 
   const todayISO = today();
@@ -224,12 +226,28 @@ export default function CalendarPage() {
             }),
         });
       }
+
+      for (const wt of workTasks ?? []) {
+        if (!wt.dueDate) continue;
+        const done = wt.status === 'done';
+        list.push({
+          id: `wt-${wt.id}`,
+          source: 'work',
+          date: wt.dueDate,
+          title: `Trabalho: ${wt.title}`,
+          subtitle: wt.project || 'Tarefa do trabalho',
+          color: '#d97706',
+          done,
+          overdue: !done && wt.dueDate < todayISO,
+          onToggleDone: () => update('workTasks', wt.id, { status: done ? 'pending' : 'done' }),
+        });
+      }
     }
 
     return list
       .filter((it) => sourceFilter === 'all' || it.source === sourceFilter)
       .sort((a, b) => (a.date !== b.date ? a.date.localeCompare(b.date) : (a.time ?? '99:99').localeCompare(b.time ?? '99:99')));
-  }, [events, transactions, debts, debtPayments, sessions, assessments, plans, goals, categoryFilter, catById, todayISO, money, range.end, range.start, sourceFilter]);
+  }, [events, transactions, debts, debtPayments, sessions, assessments, plans, goals, workTasks, categoryFilter, catById, todayISO, money, range.end, range.start, sourceFilter]);
 
   const loading = !events || !transactions || !debts || !debtPayments || !sessions || !assessments || !plans || !goals;
 

@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
+  Briefcase,
   CalendarDays,
   CreditCard,
   GraduationCap,
@@ -26,6 +27,7 @@ const MODULE_ICONS: Record<ModuleId, LucideIcon> = {
   debts: CreditCard,
   study: GraduationCap,
   goals: Target,
+  work: Briefcase,
   calendar: CalendarDays,
   settings: SettingsIcon,
 };
@@ -35,6 +37,7 @@ const MODULE_ACCENT: Record<ModuleId, string> = {
   debts: 'bg-negative-soft text-negative',
   study: 'bg-purple-50 text-purple-700',
   goals: 'bg-positive-soft text-positive',
+  work: 'bg-amber-50 text-amber-700',
   calendar: 'bg-sky-50 text-sky-700',
   settings: 'bg-slate-100 text-slate-700',
 };

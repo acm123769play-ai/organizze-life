@@ -192,8 +192,41 @@ export interface CalendarEvent extends BaseEntity {
   notes?: string;
 }
 
+// ---------- Work & Prompts ----------
+export type WorkPromptKind = 'prompt' | 'ticket' | 'spec';
+export type WorkPromptStatus = 'draft' | 'ready' | 'in_progress' | 'done';
+export type WorkTaskStatus = 'pending' | 'in_progress' | 'done';
+
+export interface WorkPrompt extends BaseEntity {
+  title: string;
+  kind: WorkPromptKind;
+  project: string;
+  content: string;
+  status: WorkPromptStatus;
+  tags?: string;
+}
+
+export interface WorkTask extends BaseEntity {
+  title: string;
+  description?: string;
+  project: string;
+  priority: Priority;
+  dueDate?: string | null;
+  status: WorkTaskStatus;
+}
+
+export interface WorkTimeEntry extends BaseEntity {
+  date: string; // yyyy-MM-dd
+  activity: string;
+  project?: string;
+  startTime: string; // HH:mm
+  endTime: string; // HH:mm
+  minutes: number;
+  notes?: string;
+}
+
 // ---------- Settings ----------
-export type ModuleId = 'finance' | 'debts' | 'study' | 'goals' | 'calendar' | 'settings';
+export type ModuleId = 'finance' | 'debts' | 'study' | 'goals' | 'work' | 'calendar' | 'settings';
 export type DateFormat = 'dd/MM/yyyy' | 'MM/dd/yyyy' | 'yyyy-MM-dd';
 
 export interface DashboardModulePref {

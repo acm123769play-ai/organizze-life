@@ -78,6 +78,7 @@ export const MODULES: { id: ModuleId; title: string; description: string; path: 
   { id: 'debts', title: 'Minhas Dívidas', description: 'Saldos, parcelas e pagamentos', path: '/debts' },
   { id: 'study', title: 'Planner de Estudos', description: 'Cursos, sessões e prazos', path: '/study' },
   { id: 'goals', title: 'Minhas Metas', description: 'Objetivos e marcos', path: '/goals' },
+  { id: 'work', title: 'Trabalho e Prompts', description: 'Prompts, chamados, tarefas e horas', path: '/work' },
   { id: 'calendar', title: 'Agenda e Tarefas', description: 'Tudo no seu calendário', path: '/calendar' },
   { id: 'settings', title: 'Personalização', description: 'Categorias, preferências e backup', path: '/settings' },
 ];
