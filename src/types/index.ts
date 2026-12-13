@@ -18,10 +18,10 @@ export interface User {
   id: ID;
   name: string;
   email: string;
-  passwordHash: string; // PBKDF2-SHA256, base64
-  salt: string; // base64
+  passwordHash: string;
+  salt: string;
   iterations: number;
-  recoveryHash?: string; // PBKDF2-SHA256 da chave de recuperação
+  recoveryHash?: string;
   recoverySalt?: string;
   recoveryIterations?: number;
   createdAt: string;
@@ -46,7 +46,7 @@ export interface Category extends BaseEntity {
   name: string;
   kind: CategoryKind;
   color: string;
-  parentId?: ID | null; // subcategory when set
+  parentId?: ID | null;
   description?: string;
 }
 
@@ -57,18 +57,77 @@ export interface Transaction extends BaseEntity {
   description: string;
   amount: number; // cents, always positive
   date: string; // yyyy-MM-dd
+  dueDate?: string | null;
   categoryId?: ID | null;
   subcategoryId?: ID | null;
   accountId?: ID | null;
+  creditCardId?: ID | null;
+  invoiceMonth?: string | null; // yyyy-MM
+  isInvoicePayment?: boolean;
+  essential?: boolean;
+  tags?: string;
+  transferId?: ID | null;
   paymentMethod: PaymentMethod;
   notes?: string;
   /** false = scheduled / not yet paid (counts for forecasts, not current balance) */
   paid: boolean;
   groupId?: ID | null;
   groupKind?: TransactionGroupKind | null;
-  groupIndex?: number; // 1-based
+  groupIndex?: number;
   groupTotal?: number;
   debtPaymentId?: ID | null;
+}
+
+export interface CreditCard extends BaseEntity {
+  name: string;
+  institution?: string;
+  brand?: string;
+  creditLimit: number; // cents
+  closingDay: number; // 1-31
+  dueDay: number; // 1-31
+  color: string;
+  archived?: boolean;
+}
+
+export type InvoiceStatus = 'open' | 'closed' | 'paid';
+
+export interface CreditCardInvoice extends BaseEntity {
+  cardId: ID;
+  month: string; // yyyy-MM
+  status: InvoiceStatus;
+  paidAmount: number; // cents
+  paidAt?: string | null;
+  paymentTransactionId?: ID | null;
+}
+
+export interface Budget extends BaseEntity {
+  month: string; // yyyy-MM
+  categoryId: ID;
+  limitAmount: number; // cents
+  alertPercent: number; // 1-100
+  notes?: string;
+}
+
+export interface FinancialTransfer extends BaseEntity {
+  fromAccountId: ID;
+  toAccountId: ID;
+  amount: number; // cents
+  date: string;
+  description?: string;
+}
+
+export type FinancialGoalKind = 'emergency' | 'savings' | 'purchase' | 'travel' | 'asset' | 'custom';
+
+export interface FinancialGoal extends BaseEntity {
+  title: string;
+  kind: FinancialGoalKind;
+  targetAmount: number; // cents
+  currentAmount: number; // cents
+  monthlyContribution: number; // cents
+  deadline?: string | null;
+  color: string;
+  notes?: string;
+  completed: boolean;
 }
 
 // ---------- Debts ----------
@@ -78,12 +137,11 @@ export interface Debt extends BaseEntity {
   creditor: string;
   description?: string;
   originalAmount: number; // cents
-  /** Outstanding balance at the time of registration (before payments recorded in the app). */
   startingBalance: number; // cents
-  interestRate?: number | null; // % per month (optional)
+  interestRate?: number | null; // % per month
   totalInstallments: number;
   installmentAmount: number; // cents
-  firstDueDate: string; // yyyy-MM-dd; following installments are monthly
+  firstDueDate: string; // yyyy-MM-dd
   notes?: string;
 }
 
@@ -152,8 +210,31 @@ export interface Assessment extends BaseEntity {
   notes?: string;
 }
 
+export interface Flashcard extends BaseEntity {
+  planId: ID;
+  subjectId?: ID | null;
+  front: string;
+  back: string;
+  difficulty: 'easy' | 'medium' | 'hard';
+  intervalDays: number;
+  nextReviewDate: string;
+  reviewsCount: number;
+  correctCount: number;
+}
+
+export interface LanguageEntry extends BaseEntity {
+  language: string;
+  kind: 'vocabulary' | 'grammar' | 'phrase';
+  term: string;
+  translation: string;
+  example?: string;
+  notes?: string;
+  mastered: boolean;
+}
+
 // ---------- Goals ----------
 export type Priority = 'low' | 'medium' | 'high';
+export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent';
 export type GoalTerm = 'short' | 'medium' | 'long';
 
 export interface GoalSubtask {
@@ -167,17 +248,134 @@ export interface GoalSubtask {
 export interface Goal extends BaseEntity {
   title: string;
   description?: string;
-  categoryId?: ID | null; // Category with kind 'goal'
+  categoryId?: ID | null;
   startDate: string;
   deadline?: string | null;
   priority: Priority;
   term: GoalTerm;
   progressMode: 'manual' | 'subtasks';
-  progress: number; // 0-100 (used when progressMode = manual)
+  progress: number;
   subtasks: GoalSubtask[];
   notes?: string;
   completed: boolean;
   completedAt?: string | null;
+}
+
+// ---------- Productivity: Tasks & Routines ----------
+export type TaskStatus = 'not_started' | 'in_progress' | 'waiting' | 'done' | 'canceled';
+export type EisenhowerQuadrant = 'q1' | 'q2' | 'q3' | 'q4';
+
+export interface TaskSubtask {
+  id: ID;
+  title: string;
+  done: boolean;
+}
+
+export interface Task extends BaseEntity {
+  title: string;
+  description?: string;
+  category?: string;
+  tags?: string;
+  priority: TaskPriority;
+  quadrant: EisenhowerQuadrant;
+  status: TaskStatus;
+  startDate?: string | null;
+  dueDate?: string | null;
+  startTime?: string | null;
+  endTime?: string | null;
+  estimatedMinutes?: number | null;
+  actualMinutes: number;
+  recurrence?: string | null;
+  subtasks: TaskSubtask[];
+  linkedGoalId?: ID | null;
+  completedAt?: string | null;
+}
+
+export type RoutinePeriod = 'morning' | 'work' | 'study' | 'exercise' | 'evening' | 'custom';
+
+export interface RoutineStep {
+  id: ID;
+  title: string;
+  time?: string;
+  durationMinutes?: number;
+}
+
+export interface Routine extends BaseEntity {
+  name: string;
+  period: RoutinePeriod;
+  weekdays: number[];
+  steps: RoutineStep[];
+  active: boolean;
+}
+
+export interface RoutineLog extends BaseEntity {
+  routineId: ID;
+  date: string; // yyyy-MM-dd
+  completedStepIds: ID[];
+  progress: number; // 0-100
+}
+
+// ---------- Habits ----------
+export type HabitPolarity = 'positive' | 'negative';
+export type HabitMode = 'boolean' | 'numeric';
+export type HabitFrequency = 'daily' | 'weekly' | 'monthly';
+
+export interface Habit extends BaseEntity {
+  name: string;
+  description?: string;
+  polarity: HabitPolarity;
+  mode: HabitMode;
+  frequency: HabitFrequency;
+  targetValue: number;
+  unit?: string;
+  category: string;
+  color: string;
+  startDate: string;
+  reminderTime?: string | null;
+  archived?: boolean;
+}
+
+export interface HabitLog extends BaseEntity {
+  habitId: ID;
+  date: string; // yyyy-MM-dd
+  value: number;
+  completed: boolean;
+  notes?: string;
+}
+
+// ---------- Notes & Documents ----------
+export interface NoteFolder extends BaseEntity {
+  name: string;
+  color: string;
+  parentId?: ID | null;
+}
+
+export interface NoteAttachment {
+  id: ID;
+  name: string;
+  url: string;
+  kind: 'link' | 'pdf' | 'image' | 'file';
+}
+
+export interface NoteVersion {
+  savedAt: string;
+  title: string;
+  content: string;
+}
+
+export interface Note extends BaseEntity {
+  folderId?: ID | null;
+  title: string;
+  content: string;
+  category?: string;
+  tags?: string;
+  favorite: boolean;
+  archived: boolean;
+  deletedAt?: string | null;
+  linkedEntityType?: string | null;
+  linkedEntityId?: ID | null;
+  attachments: NoteAttachment[];
+  versions: NoteVersion[];
 }
 
 // ---------- Calendar ----------
@@ -188,9 +386,9 @@ export interface CalendarEvent extends BaseEntity {
   endTime?: string;
   allDay: boolean;
   kind: 'task' | 'appointment';
-  categoryId?: ID | null; // Category with kind 'event'
+  categoryId?: ID | null;
   done: boolean;
-  reminderMinutes?: number | null; // minutes before start
+  reminderMinutes?: number | null;
   remindedAt?: string | null;
   notes?: string;
 }
@@ -200,13 +398,25 @@ export type WorkPromptKind = 'prompt' | 'ticket' | 'spec';
 export type WorkPromptStatus = 'draft' | 'ready' | 'in_progress' | 'done';
 export type WorkTaskStatus = 'pending' | 'in_progress' | 'done';
 
+export interface PromptVersion {
+  savedAt: string;
+  content: string;
+}
+
 export interface WorkPrompt extends BaseEntity {
   title: string;
   kind: WorkPromptKind;
   project: string;
+  category?: string;
+  description?: string;
   content: string;
   status: WorkPromptStatus;
   tags?: string;
+  favorite?: boolean;
+  variables?: string[];
+  versions?: PromptVersion[];
+  usageCount?: number;
+  lastUsedAt?: string | null;
 }
 
 export interface WorkTask extends BaseEntity {
@@ -219,18 +429,75 @@ export interface WorkTask extends BaseEntity {
 }
 
 export interface WorkTimeEntry extends BaseEntity {
-  date: string; // yyyy-MM-dd
+  date: string;
   activity: string;
   project?: string;
-  startTime: string; // HH:mm
-  endTime: string; // HH:mm
+  startTime: string;
+  endTime: string;
   minutes: number;
   notes?: string;
 }
 
+// ---------- AI & Notifications ----------
+export interface AIConversation extends BaseEntity {
+  title: string;
+  provider: string;
+  model: string;
+}
+
+export interface AIMessage extends BaseEntity {
+  conversationId: ID;
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  actionPayload?: Record<string, unknown> | null;
+  tokensUsed: number;
+}
+
+export interface AppNotification extends BaseEntity {
+  kind: string;
+  title: string;
+  message: string;
+  link?: string | null;
+  priority: 'low' | 'normal' | 'high';
+  read: boolean;
+  refKey?: string | null;
+}
+
+export interface AuditLog extends BaseEntity {
+  action: string;
+  entity: string;
+  entityId?: ID | null;
+  metadata?: Record<string, unknown> | null;
+}
+
 // ---------- Settings ----------
-export type ModuleId = 'finance' | 'debts' | 'study' | 'goals' | 'work' | 'calendar' | 'settings';
+export type ModuleId =
+  | 'finance'
+  | 'debts'
+  | 'tasks'
+  | 'calendar'
+  | 'study'
+  | 'goals'
+  | 'habits'
+  | 'work'
+  | 'prompts'
+  | 'notes'
+  | 'ai'
+  | 'reports'
+  | 'settings';
+
 export type DateFormat = 'dd/MM/yyyy' | 'MM/dd/yyyy' | 'yyyy-MM-dd';
+export type ThemeMode = 'light' | 'dark' | 'system';
+export type TimeFormat = '24h' | '12h';
+
+export interface AIPermissions {
+  finance: boolean;
+  tasks: boolean;
+  study: boolean;
+  goals: boolean;
+  habits: boolean;
+  notes: boolean;
+}
 
 export interface DashboardModulePref {
   id: ModuleId;
@@ -238,13 +505,16 @@ export interface DashboardModulePref {
 }
 
 export interface Settings {
-  userId: ID; // primary key
-  currency: string; // ISO 4217
-  locale: string; // BCP 47
+  userId: ID;
+  currency: string;
+  locale: string;
   dateFormat: DateFormat;
+  timeFormat?: TimeFormat;
+  theme?: ThemeMode;
   weekStartsOn: 0 | 1;
   modules: DashboardModulePref[];
   moduleLabels?: Partial<Record<ModuleId, { title?: string; description?: string }>>;
   notificationsEnabled?: boolean;
+  aiPermissions?: AIPermissions;
   updatedAt: string;
 }

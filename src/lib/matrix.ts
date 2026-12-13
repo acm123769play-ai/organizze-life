@@ -1,5 +1,5 @@
 import { addMonthsISO, monthKey } from './dates';
-import { signed } from './finance';
+import { isReportableTransaction, signed } from './finance';
 import { sum } from './money';
 import type { Account, Category, Transaction } from '@/types';
 
@@ -58,6 +58,7 @@ export function buildFinancialMatrix(
   const archivedAccIds = new Set(accounts.filter((a) => a.archived).map((a) => a.id));
 
   const visibleTxs = transactions.filter((t) => {
+    if (!isReportableTransaction(t)) return false;
     if (t.accountId && archivedAccIds.has(t.accountId)) return false;
     if (categoryFilter && t.categoryId !== categoryFilter && t.subcategoryId !== categoryFilter) return false;
     return true;

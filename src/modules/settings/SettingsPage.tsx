@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, Download, Edit2, KeyRound, Plus, Trash2, Upload } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowDown, ArrowUp, Download, Edit2, KeyRound, Plus, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import {
   Button,
   Card,
@@ -20,13 +21,15 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { saveSettings, useSettings } from '@/context/settings';
+import { useTheme } from '@/context/ThemeContext';
+import { checkApiHealth, isApiConfigured } from '@/lib/http';
 import { create, remove, update, useList } from '@/data/api';
 import { exportUserBackup, parseBackupFile, restoreUserBackup } from '@/lib/backup';
 import { importPersonalBase } from '@/lib/personalImport';
 import { CATEGORY_KIND_LABEL, CURRENCIES, MODULES, PALETTE } from '@/lib/constants';
 import { downloadTextFile, toCSV } from '@/lib/csv';
 import { today } from '@/lib/dates';
-import type { Category, CategoryKind, DateFormat, ModuleId } from '@/types';
+import type { Category, CategoryKind, DateFormat, ModuleId, ThemeMode, TimeFormat } from '@/types';
 
 type Tab = 'preferences' | 'categories' | 'dashboard' | 'backup' | 'profile';
 
@@ -64,12 +67,25 @@ export default function SettingsPage() {
 
 function PreferencesTab() {
   const settings = useSettings();
+  const { theme, setTheme } = useTheme();
   const run = useAction();
   const toast = useToast();
+  const apiHealth = useQuery({
+    queryKey: ['api-health'],
+    queryFn: checkApiHealth,
+    enabled: isApiConfigured,
+    staleTime: 60_000,
+    retry: false,
+  });
 
   const onCurrency = (currency: string) => {
     const found = CURRENCIES.find((c) => c.value === currency);
     void run(() => saveSettings({ currency, locale: found?.locale ?? settings.locale }), 'Moeda atualizada');
+  };
+
+  const onTheme = (next: ThemeMode) => {
+    setTheme(next);
+    void run(() => saveSettings({ theme: next }), 'Tema atualizado');
   };
 
   const toggleNotifications = async (enabled: boolean) => {
@@ -83,38 +99,84 @@ function PreferencesTab() {
   };
 
   return (
-    <Card className="max-w-xl space-y-4">
-      <Select
-        label="Moeda"
-        value={settings.currency}
-        onChange={(e) => onCurrency(e.target.value)}
-        options={CURRENCIES.map((c) => ({ value: c.value, label: c.label }))}
-      />
-      <Select
-        label="Formato de data"
-        value={settings.dateFormat}
-        onChange={(e) => void run(() => saveSettings({ dateFormat: e.target.value as DateFormat }), 'Formato de data atualizado')}
-        options={[
-          { value: 'dd/MM/yyyy', label: 'DD/MM/AAAA (31/12/2026)' },
-          { value: 'MM/dd/yyyy', label: 'MM/DD/AAAA (12/31/2026)' },
-          { value: 'yyyy-MM-dd', label: 'AAAA-MM-DD (2026-12-31)' },
-        ]}
-      />
-      <Select
-        label="Semana começa em"
-        value={String(settings.weekStartsOn)}
-        onChange={(e) => void run(() => saveSettings({ weekStartsOn: Number(e.target.value) as 0 | 1 }), 'Preferência salva')}
-        options={[
-          { value: '0', label: 'Domingo' },
-          { value: '1', label: 'Segunda-feira' },
-        ]}
-      />
-      <Toggle
-        checked={!!settings.notificationsEnabled}
-        onChange={(v) => void toggleNotifications(v)}
-        label="Notificações do navegador para lembretes da agenda"
-      />
-    </Card>
+    <div className="max-w-xl space-y-4">
+      <Card className="space-y-4">
+        <Select
+          label="Aparência (Tema)"
+          value={theme}
+          onChange={(e) => onTheme(e.target.value as ThemeMode)}
+          options={[
+            { value: 'light', label: 'Modo claro (padrão)' },
+            { value: 'dark', label: 'Modo escuro' },
+            { value: 'system', label: 'Seguir sistema' },
+          ]}
+        />
+        <Select
+          label="Moeda"
+          value={settings.currency}
+          onChange={(e) => onCurrency(e.target.value)}
+          options={CURRENCIES.map((c) => ({ value: c.value, label: c.label }))}
+        />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Select
+            label="Formato de data"
+            value={settings.dateFormat}
+            onChange={(e) => void run(() => saveSettings({ dateFormat: e.target.value as DateFormat }), 'Formato de data atualizado')}
+            options={[
+              { value: 'dd/MM/yyyy', label: 'DD/MM/AAAA (31/12/2026)' },
+              { value: 'MM/dd/yyyy', label: 'MM/DD/AAAA (12/31/2026)' },
+              { value: 'yyyy-MM-dd', label: 'AAAA-MM-DD (2026-12-31)' },
+            ]}
+          />
+          <Select
+            label="Formato de hora"
+            value={settings.timeFormat ?? '24h'}
+            onChange={(e) => void run(() => saveSettings({ timeFormat: e.target.value as TimeFormat }), 'Formato de hora atualizado')}
+            options={[
+              { value: '24h', label: '24 horas (18:30)' },
+              { value: '12h', label: '12 horas (6:30 PM)' },
+            ]}
+          />
+        </div>
+        <Select
+          label="Semana começa em"
+          value={String(settings.weekStartsOn)}
+          onChange={(e) => void run(() => saveSettings({ weekStartsOn: Number(e.target.value) as 0 | 1 }), 'Preferência salva')}
+          options={[
+            { value: '0', label: 'Domingo' },
+            { value: '1', label: 'Segunda-feira' },
+          ]}
+        />
+        <Toggle
+          checked={!!settings.notificationsEnabled}
+          onChange={(v) => void toggleNotifications(v)}
+          label="Notificações do navegador para lembretes da agenda"
+        />
+      </Card>
+
+      <Card className="space-y-3">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="h-4 w-4 text-brand-700 dark:text-brand-400" />
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-50">Privacidade (LGPD) e Integração</h3>
+        </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          API REST (/api/v1):{' '}
+          {isApiConfigured
+            ? apiHealth.data?.status === 'ok'
+              ? `Conectada (v${apiHealth.data.version})`
+              : 'Configurada (servidor offline ou inacessível)'
+            : 'Modo direto Supabase (defina VITE_API_URL para usar a API Express)'}
+        </p>
+        <div className="flex flex-wrap gap-3 text-xs font-medium text-brand-700 dark:text-brand-400">
+          <Link to="/legal/privacy" className="hover:underline">
+            Política de Privacidade (LGPD)
+          </Link>
+          <Link to="/legal/terms" className="hover:underline">
+            Termos de Uso
+          </Link>
+        </div>
+      </Card>
+    </div>
   );
 }
 

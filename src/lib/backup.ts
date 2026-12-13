@@ -1,25 +1,6 @@
-import { clearDataCache, listAll, requireUserId, rowFromDb, rowToDb, USER_TABLES, type TableName } from '@/data/api';
+import { clearDataCache, isMissingRelationError, listAll, PG_TABLE, requireUserId, rowFromDb, rowToDb, USER_TABLES, type TableName } from '@/data/api';
 import { requireSupabase } from '@/lib/supabase';
 import type { Settings } from '@/types';
-
-const PG_TABLE: Record<TableName, string> = {
-  accounts: 'accounts',
-  categories: 'categories',
-  transactions: 'transactions',
-  debts: 'debts',
-  debtPayments: 'debt_payments',
-  studyPlans: 'study_plans',
-  subjects: 'subjects',
-  topics: 'topics',
-  studySessions: 'study_sessions',
-  studySchedules: 'study_schedules',
-  assessments: 'assessments',
-  goals: 'goals',
-  events: 'events',
-  workPrompts: 'work_prompts',
-  workTasks: 'work_tasks',
-  workTimeEntries: 'work_time_entries',
-};
 
 export interface BackupPayload {
   version: 1;
@@ -61,7 +42,8 @@ export async function restoreUserBackup(payload: BackupPayload): Promise<void> {
 
   for (const t of USER_TABLES) {
     const pgTable = PG_TABLE[t];
-    await sb.from(pgTable).delete().eq('user_id', userId);
+    const { error: delErr } = await sb.from(pgTable).delete().eq('user_id', userId);
+    if (delErr && isMissingRelationError(delErr)) continue;
     const rows = payload.data[t];
     if (Array.isArray(rows) && rows.length > 0) {
       const rescoped = rows
@@ -69,7 +51,7 @@ export async function restoreUserBackup(payload: BackupPayload): Promise<void> {
         .map((r) => rowToDb({ ...r, userId }));
       if (rescoped.length > 0) {
         const { error } = await sb.from(pgTable).upsert(rescoped);
-        if (error) throw new Error(error.message);
+        if (error && !isMissingRelationError(error)) throw new Error(error.message);
       }
     }
   }

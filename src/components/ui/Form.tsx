@@ -5,7 +5,7 @@ import { centsToInput, parseMoney } from '@/lib/money';
 import { PALETTE } from '@/lib/constants';
 
 const control =
-  'w-full rounded-xl border bg-white px-3 text-sm text-slate-800 placeholder:text-slate-400 transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 disabled:bg-slate-50 disabled:text-slate-500';
+  'w-full rounded-xl border bg-white px-3 text-sm text-slate-800 placeholder:text-slate-400 transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 disabled:bg-slate-50 disabled:text-slate-500 dark:bg-slate-900 dark:text-slate-100 dark:border-slate-700 dark:disabled:bg-slate-800/60';
 
 export function Field({
   label,

@@ -8,7 +8,7 @@ export function Card({ children, className, onClick, padded = true }: { children
     <div
       onClick={onClick}
       className={clsx(
-        'rounded-2xl border border-slate-200/80 bg-white shadow-card',
+        'rounded-2xl border border-slate-200/80 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900',
         padded && 'p-4 sm:p-5',
         onClick && 'cursor-pointer transition-shadow hover:shadow-pop',
         className,
@@ -24,13 +24,13 @@ export function PageHeader({ title, subtitle, actions, back }: { title: string; 
     <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-2">
         {back && (
-          <Link to={back} aria-label="Voltar" className="-ml-2 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus-ring">
+          <Link to={back} aria-label="Voltar" className="-ml-2 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 focus-ring">
             <ArrowLeft className="h-5 w-5" />
           </Link>
         )}
         <div className="min-w-0">
-          <h1 className="truncate text-xl font-semibold text-slate-900 sm:text-2xl">{title}</h1>
-          {subtitle && <div className="mt-0.5 text-sm text-slate-500">{subtitle}</div>}
+          <h1 className="truncate text-xl font-semibold text-slate-900 dark:text-slate-50 sm:text-2xl">{title}</h1>
+          {subtitle && <div className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{subtitle}</div>}
         </div>
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -52,7 +52,7 @@ export function Segmented<T extends string>({
   size?: 'sm' | 'md';
 }) {
   return (
-    <div className={clsx('inline-flex rounded-xl bg-slate-100 p-1', className)} role="tablist">
+    <div className={clsx('inline-flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800/80', className)} role="tablist">
       {options.map((o) => (
         <button
           key={o.value}
@@ -62,7 +62,9 @@ export function Segmented<T extends string>({
           className={clsx(
             'rounded-lg font-medium transition-all focus-ring whitespace-nowrap',
             size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-sm',
-            value === o.value ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800',
+            value === o.value
+              ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-50'
+              : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100',
           )}
         >
           {o.label}
@@ -76,7 +78,7 @@ export function StatCard({ label, value, tone = 'neutral', hint, icon }: { label
   return (
     <Card className="min-w-0">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</span>
+        <span className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">{label}</span>
         {icon}
       </div>
       <div
@@ -84,12 +86,12 @@ export function StatCard({ label, value, tone = 'neutral', hint, icon }: { label
           'mt-1.5 truncate text-lg font-semibold sm:text-xl',
           tone === 'positive' && 'text-positive',
           tone === 'negative' && 'text-negative',
-          tone === 'neutral' && 'text-slate-900',
+          tone === 'neutral' && 'text-slate-900 dark:text-slate-50',
         )}
       >
         {value}
       </div>
-      {hint && <div className="mt-0.5 text-xs text-slate-400">{hint}</div>}
+      {hint && <div className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">{hint}</div>}
     </Card>
   );
 }

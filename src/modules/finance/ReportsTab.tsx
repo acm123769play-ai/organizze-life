@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, Download } from 'lucide-react';
 import { Button, Card, ColorDot, IconButton, ProgressBar, SectionTitle } from '@/components/ui';
 import { useFormat } from '@/context/settings';
 import { currentMonthKey, monthKey, shiftMonthKey, today } from '@/lib/dates';
-import { monthSummary } from '@/lib/finance';
+import { isReportableTransaction, monthSummary } from '@/lib/finance';
 import { downloadTextFile, toCSV } from '@/lib/csv';
 import { sum } from '@/lib/money';
 import type { Account, Category, Transaction } from '@/types';
@@ -25,7 +25,7 @@ export function ReportsTab({
   const accMap = useMemo(() => new Map(accounts.map((a) => [a.id, a.name])), [accounts]);
 
   const monthTxs = useMemo(
-    () => transactions.filter((t) => monthKey(t.date) === selectedMonth),
+    () => transactions.filter((t) => monthKey(t.date) === selectedMonth && isReportableTransaction(t)),
     [transactions, selectedMonth],
   );
 

@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { requireSupabase, supabase } from '@/lib/supabase';
-import { clearDataCache, rowToDb, setSessionUser, USER_TABLES } from '@/data/api';
+import { clearDataCache, PG_TABLE, rowToDb, setSessionUser, USER_TABLES } from '@/data/api';
 import { generateRecoveryKey, validateEmail, validatePassword } from '@/lib/crypto';
 import { uid } from '@/lib/id';
 import { DEFAULT_CATEGORIES, MODULES } from '@/lib/constants';
@@ -48,9 +48,19 @@ export function defaultSettings(userId: string): Settings {
     currency: 'BRL',
     locale: 'pt-BR',
     dateFormat: 'dd/MM/yyyy',
+    timeFormat: '24h',
+    theme: 'light',
     weekStartsOn: 0,
     modules: MODULES.map((m) => ({ id: m.id, visible: true })),
     notificationsEnabled: false,
+    aiPermissions: {
+      finance: true,
+      tasks: true,
+      study: true,
+      goals: true,
+      habits: true,
+      notes: false,
+    },
     updatedAt: new Date().toISOString(),
   };
 }
@@ -70,9 +80,25 @@ export async function ensureUserSeeded(userId: string): Promise<void> {
     .maybeSingle();
 
   if (!existingSettings) {
-    await sb.from('settings').upsert(rowToDb(defaultSettings(userId) as unknown as Record<string, unknown>), {
-      onConflict: 'user_id',
-    });
+    const def = defaultSettings(userId);
+    const { error: seedErr } = await sb
+      .from('settings')
+      .upsert(rowToDb(def as unknown as Record<string, unknown>), { onConflict: 'user_id' });
+    if (seedErr) {
+      await sb.from('settings').upsert(
+        {
+          user_id: def.userId,
+          currency: def.currency,
+          locale: def.locale,
+          date_format: def.dateFormat,
+          week_starts_on: def.weekStartsOn,
+          modules: def.modules,
+          notifications_enabled: false,
+          updated_at: def.updatedAt,
+        },
+        { onConflict: 'user_id' },
+      );
+    }
   }
 
   const { count: catCount } = await sb
@@ -271,26 +297,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { error: checkErr } = await sb.auth.signInWithPassword({ email: user.email, password });
       if (checkErr) throw new Error('Senha incorreta.');
 
-      const pgTables = [
-        'accounts',
-        'categories',
-        'transactions',
-        'debts',
-        'debt_payments',
-        'study_plans',
-        'subjects',
-        'topics',
-        'study_sessions',
-        'study_schedules',
-        'assessments',
-        'goals',
-        'events',
-        'work_prompts',
-        'work_tasks',
-        'work_time_entries',
-      ];
-      for (let i = 0; i < USER_TABLES.length; i++) {
-        await sb.from(pgTables[i]).delete().eq('user_id', user.id);
+      for (const table of USER_TABLES) {
+        await sb.from(PG_TABLE[table]).delete().eq('user_id', user.id);
       }
       await sb.from('settings').delete().eq('user_id', user.id);
       await sb.auth.signOut();

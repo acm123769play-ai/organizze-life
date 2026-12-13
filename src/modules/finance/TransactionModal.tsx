@@ -1,15 +1,16 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { addDays, addYears, format, parseISO } from 'date-fns';
-import { Copy, Trash2 } from 'lucide-react';
+import { AlertTriangle, Copy, Trash2 } from 'lucide-react';
 import { Button, Input, Modal, MoneyInput, Select, Textarea, Toggle, useAction } from '@/components/ui';
 import { bulkCreate, create, update } from '@/data/api';
 import { useCategories } from '@/hooks/useCategories';
 import { PAYMENT_METHODS } from '@/lib/constants';
 import { addMonthsISO, isValidISODate, today } from '@/lib/dates';
+import { invoiceMonthForPurchase } from '@/lib/finance';
 import { uid } from '@/lib/id';
 import { splitAmount } from '@/lib/money';
-import type { Account, PaymentMethod, Transaction, TransactionType } from '@/types';
+import type { Account, CreditCard, PaymentMethod, Transaction, TransactionType } from '@/types';
 
 type RepeatMode = 'once' | 'recurring' | 'installments';
 type Frequency = 'weekly' | 'monthly' | 'yearly';
@@ -17,18 +18,24 @@ type Frequency = 'weekly' | 'monthly' | 'yearly';
 export function TransactionModal({
   initial,
   accounts,
+  creditCards = [],
+  existingTransactions = [],
   onClose,
   onDuplicate,
   onDelete,
 }: {
   initial: Partial<Transaction> & { type: TransactionType };
   accounts: Account[];
+  creditCards?: CreditCard[];
+  existingTransactions?: Transaction[];
   onClose: () => void;
   onDuplicate?: (t: Transaction) => void;
   onDelete?: (t: Transaction) => void;
 }) {
   const isNew = !initial.id;
   const run = useAction();
+
+  const activeCards = useMemo(() => creditCards.filter((c) => !c.archived || c.id === initial.creditCardId), [creditCards, initial.creditCardId]);
 
   const [type, setType] = useState<TransactionType>(initial.type);
   const [description, setDescription] = useState(initial.description ?? '');
@@ -38,6 +45,9 @@ export function TransactionModal({
   const [subcategoryId, setSubcategoryId] = useState(initial.subcategoryId ?? '');
   const [accountId, setAccountId] = useState(initial.accountId ?? accounts.find((a) => !a.archived)?.id ?? '');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(initial.paymentMethod ?? 'pix');
+  const [creditCardId, setCreditCardId] = useState(initial.creditCardId ?? '');
+  const [invoiceMonth, setInvoiceMonth] = useState(initial.invoiceMonth ?? '');
+  const [essential, setEssential] = useState<boolean>(initial.essential ?? false);
   const [paid, setPaid] = useState<boolean>(initial.paid ?? date <= today());
   const [notes, setNotes] = useState(initial.notes ?? '');
 
@@ -49,16 +59,43 @@ export function TransactionModal({
   const { parents, childrenOf } = useCategories(type);
   const subcategories = useMemo(() => (categoryId ? childrenOf(categoryId) : []), [categoryId, childrenOf]);
 
+  const showCardSelector = type === 'expense' && paymentMethod === 'credit' && activeCards.length > 0;
+
+  const potentialDuplicate = useMemo(() => {
+    if (!isNew || !amount || amount <= 0 || !isValidISODate(date)) return null;
+    return existingTransactions.find(
+      (t) => t.type === type && t.amount === amount && t.date === date,
+    ) ?? null;
+  }, [isNew, amount, date, type, existingTransactions]);
+
   const onTypeChange = (next: TransactionType) => {
     setType(next);
     setCategoryId('');
     setSubcategoryId('');
+    if (next === 'income') {
+      setCreditCardId('');
+      setInvoiceMonth('');
+    }
+  };
+
+  const onCardChange = (nextCardId: string) => {
+    setCreditCardId(nextCardId);
+    const card = activeCards.find((c) => c.id === nextCardId);
+    if (card && isValidISODate(date)) {
+      setInvoiceMonth(invoiceMonthForPurchase(date, card.closingDay));
+    } else if (!nextCardId) {
+      setInvoiceMonth('');
+    }
   };
 
   const onDateChange = (nextDate: string) => {
     setDate(nextDate);
     if (isNew && isValidISODate(nextDate)) {
       setPaid(nextDate <= today());
+      if (creditCardId) {
+        const card = activeCards.find((c) => c.id === creditCardId);
+        if (card) setInvoiceMonth(invoiceMonthForPurchase(nextDate, card.closingDay));
+      }
     }
   };
 
@@ -69,6 +106,11 @@ export function TransactionModal({
     if (!amount || amount <= 0) return setError('Digite um valor maior que zero.');
     if (!isValidISODate(date)) return setError('Digite uma data válida.');
 
+    const selectedCard = showCardSelector && creditCardId ? activeCards.find((c) => c.id === creditCardId) : undefined;
+    const baseInvoiceMonth = selectedCard
+      ? invoiceMonth || invoiceMonthForPurchase(date, selectedCard.closingDay)
+      : null;
+
     const basePayload = {
       type,
       description: description.trim(),
@@ -76,15 +118,18 @@ export function TransactionModal({
       date,
       categoryId: categoryId || null,
       subcategoryId: subcategoryId || null,
-      accountId: accountId || null,
+      accountId: selectedCard ? null : accountId || null,
+      creditCardId: selectedCard ? selectedCard.id : null,
+      invoiceMonth: baseInvoiceMonth,
+      essential: type === 'expense' ? essential : false,
       paymentMethod,
-      paid,
+      paid: selectedCard ? false : paid,
       notes: notes.trim() || undefined,
     };
 
     if (!isNew && initial.id) {
       const ok = await run(async () => {
-        await update('transactions', initial.id!, basePayload);
+        await update('transactions', initial.id!, { ...basePayload, paid });
         return true;
       }, 'Movimentação atualizada');
       if (ok) onClose();
@@ -92,8 +137,11 @@ export function TransactionModal({
     }
 
     if (repeat === 'once') {
-      const ok = await run(() => create('transactions', basePayload), 'Movimentação adicionada');
-      if (ok !== undefined) onClose();
+      const ok = await run(async () => {
+        await create('transactions', basePayload);
+        return true;
+      }, 'Movimentação adicionada');
+      if (ok) onClose();
       return;
     }
 
@@ -117,19 +165,22 @@ export function TransactionModal({
         return {
           ...basePayload,
           date: d,
-          paid: i === 0 ? paid : false,
+          invoiceMonth: selectedCard ? invoiceMonthForPurchase(d, selectedCard.closingDay) : null,
+          paid: i === 0 ? basePayload.paid : false,
           groupId,
           groupKind: 'recurring' as const,
           groupIndex: i + 1,
           groupTotal: n,
         };
       });
-      const ok = await run(() => bulkCreate('transactions', rows), `${n} movimentações recorrentes criadas`);
-      if (ok !== undefined) onClose();
+      const ok = await run(async () => {
+        await bulkCreate('transactions', rows);
+        return true;
+      }, `${n} movimentações recorrentes criadas`);
+      if (ok) onClose();
       return;
     }
 
-    // Parcelado: valor total dividido em n meses
     const parts = splitAmount(amount, n);
     const rows = parts.map((part, i) => {
       const d = i === 0 ? date : addMonthsISO(date, i);
@@ -138,15 +189,19 @@ export function TransactionModal({
         description: `${description.trim()} (${i + 1}/${n})`,
         amount: part,
         date: d,
-        paid: i === 0 ? paid : false,
+        invoiceMonth: selectedCard ? invoiceMonthForPurchase(d, selectedCard.closingDay) : null,
+        paid: i === 0 ? basePayload.paid : false,
         groupId,
         groupKind: 'installment' as const,
         groupIndex: i + 1,
         groupTotal: n,
       };
     });
-    const ok = await run(() => bulkCreate('transactions', rows), `${n} parcelas adicionadas`);
-    if (ok !== undefined) onClose();
+    const ok = await run(async () => {
+      await bulkCreate('transactions', rows);
+      return true;
+    }, `${n} parcelas adicionadas`);
+    if (ok) onClose();
   };
 
   return (
@@ -162,9 +217,18 @@ export function TransactionModal({
         </div>
 
         {!isNew && initial.groupKind && (
-          <p className="rounded-lg bg-brand-50 px-3 py-1.5 text-xs font-medium text-brand-800">
+          <p className="rounded-lg bg-brand-50 px-3 py-1.5 text-xs font-medium text-brand-800 dark:bg-brand-950/60 dark:text-brand-200">
             {initial.groupKind === 'installment' ? 'Parcela' : 'Recorrência'} {initial.groupIndex}/{initial.groupTotal} (editando apenas este item)
           </p>
+        )}
+
+        {potentialDuplicate && (
+          <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              Possível lançamento duplicado: já existe "{potentialDuplicate.description}" com este mesmo valor e data.
+            </span>
+          </div>
         )}
 
         <Input label="Descrição" value={description} onChange={(e) => setDescription(e.target.value)} autoFocus />
@@ -190,7 +254,7 @@ export function TransactionModal({
               placeholder="Selecione..."
               options={parents.map((c) => ({ value: c.id, label: c.name }))}
             />
-            <Link to="/settings?tab=categories" className="mt-1 inline-block text-xs text-brand-700 hover:underline">
+            <Link to="/settings?tab=categories" className="mt-1 inline-block text-xs text-brand-700 hover:underline dark:text-brand-400">
               Gerenciar categorias
             </Link>
           </div>
@@ -206,24 +270,48 @@ export function TransactionModal({
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Select
-            label="Conta"
-            value={accountId}
-            onChange={(e) => setAccountId(e.target.value)}
-            placeholder="Nenhuma"
-            options={accounts.filter((a) => !a.archived || a.id === accountId).map((a) => ({ value: a.id, label: a.name }))}
-          />
-          <Select
             label="Forma de pagamento"
             value={paymentMethod}
             onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
             options={PAYMENT_METHODS}
           />
+          {showCardSelector ? (
+            <Select
+              label="Cartão de crédito"
+              value={creditCardId}
+              onChange={(e) => onCardChange(e.target.value)}
+              placeholder="Sem vínculo de cartão"
+              options={activeCards.map((c) => ({ value: c.id, label: c.name }))}
+            />
+          ) : (
+            <Select
+              label="Conta"
+              value={accountId}
+              onChange={(e) => setAccountId(e.target.value)}
+              placeholder="Nenhuma"
+              options={accounts.filter((a) => !a.archived || a.id === accountId).map((a) => ({ value: a.id, label: a.name }))}
+            />
+          )}
         </div>
 
-        <Toggle checked={paid} onChange={setPaid} label={type === 'income' ? 'Recebido' : 'Pago'} />
+        {showCardSelector && creditCardId && (
+          <Input
+            label="Mês da fatura"
+            type="month"
+            value={invoiceMonth}
+            onChange={(e) => setInvoiceMonth(e.target.value)}
+          />
+        )}
+
+        <div className="flex flex-wrap items-center gap-6">
+          <Toggle checked={paid} onChange={setPaid} label={type === 'income' ? 'Recebido' : 'Pago'} />
+          {type === 'expense' && (
+            <Toggle checked={essential} onChange={setEssential} label="Despesa essencial" />
+          )}
+        </div>
 
         {isNew && (
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-3">
+          <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/50">
             <Select
               label="Repetição"
               value={repeat}
@@ -249,7 +337,7 @@ export function TransactionModal({
                   />
                 )}
                 <Input
-                  label={repeat === 'installments' ? 'Parcelas (2–120)' : 'Repetições (2–120)'}
+                  label={repeat === 'installments' ? 'Parcelas (2-120)' : 'Repetições (2-120)'}
                   type="number"
                   min={2}
                   max={120}

@@ -12,8 +12,8 @@ export function Logo() {
   return (
     <span className="flex items-center gap-2.5">
       <LogoMark />
-      <span className="text-[15px] font-semibold tracking-tight text-slate-900">
-        Organizze <span className="text-brand-700">Life</span>
+      <span className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-slate-50">
+        Organizze <span className="text-brand-700 dark:text-brand-400">Life</span>
       </span>
     </span>
   );

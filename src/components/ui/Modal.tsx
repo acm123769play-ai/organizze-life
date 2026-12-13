@@ -44,20 +44,20 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         className={clsx(
-          'relative w-full bg-white shadow-pop animate-slide-up flex flex-col max-h-[92vh] rounded-t-2xl sm:rounded-2xl',
+          'relative w-full bg-white dark:bg-slate-900 dark:border dark:border-slate-800 shadow-pop animate-slide-up flex flex-col max-h-[92vh] rounded-t-2xl sm:rounded-2xl',
           size === 'sm' && 'sm:max-w-sm',
           size === 'md' && 'sm:max-w-lg',
           size === 'lg' && 'sm:max-w-2xl',
         )}
       >
-        <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-3 border-b border-slate-100">
-          <h2 className="text-base font-semibold text-slate-900 truncate">{title}</h2>
-          <button onClick={onClose} aria-label="Fechar" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-ring">
+        <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50 truncate">{title}</h2>
+          <button onClick={onClose} aria-label="Fechar" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 focus-ring">
             <X className="h-5 w-5" />
           </button>
         </div>
         <div className="overflow-y-auto px-5 py-4 flex-1">{children}</div>
-        {footer && <div className="flex justify-end gap-2 px-5 py-3 border-t border-slate-100 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{footer}</div>}
+        {footer && <div className="flex justify-end gap-2 px-5 py-3 border-t border-slate-100 dark:border-slate-800 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{footer}</div>}
       </div>
     </div>,
     document.body,

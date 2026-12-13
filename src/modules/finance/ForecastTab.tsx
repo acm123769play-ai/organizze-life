@@ -3,14 +3,28 @@ import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YA
 import { Card, Segmented, StatCard } from '@/components/ui';
 import { useFormat } from '@/context/settings';
 import { availableBalance, forecast } from '@/lib/finance';
-import type { Account, Transaction } from '@/types';
+import type { Account, FinancialTransfer, Transaction } from '@/types';
 
-export function ForecastTab({ accounts, transactions }: { accounts: Account[]; transactions: Transaction[] }) {
+export function ForecastTab({
+  accounts,
+  transactions,
+  transfers = [],
+}: {
+  accounts: Account[];
+  transactions: Transaction[];
+  transfers?: FinancialTransfer[];
+}) {
   const { money, month, monthShort } = useFormat();
   const [horizon, setHorizon] = useState<'3' | '6' | '12'>('6');
 
-  const current = useMemo(() => availableBalance(accounts, transactions), [accounts, transactions]);
-  const points = useMemo(() => forecast(accounts, transactions, Number(horizon)), [accounts, transactions, horizon]);
+  const current = useMemo(
+    () => availableBalance(accounts, transactions, undefined, transfers),
+    [accounts, transactions, transfers],
+  );
+  const points = useMemo(
+    () => forecast(accounts, transactions, Number(horizon), undefined, transfers),
+    [accounts, transactions, horizon, transfers],
+  );
 
   const chartData = useMemo(
     () =>

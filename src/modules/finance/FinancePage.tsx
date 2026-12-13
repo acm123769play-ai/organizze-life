@@ -38,12 +38,15 @@ import { currentMonthKey, monthKey, shiftMonthKey, today } from '@/lib/dates';
 import { monthSummary } from '@/lib/finance';
 import type { Transaction, TransactionType } from '@/types';
 import { AccountsTab } from './AccountsTab';
+import { BudgetsTab } from './BudgetsTab';
+import { CreditCardsTab } from './CreditCardsTab';
+import { FinancialGoalsTab } from './FinancialGoalsTab';
 import { ForecastTab } from './ForecastTab';
 import { MatrixBITab } from './MatrixBITab';
 import { ReportsTab } from './ReportsTab';
 import { TransactionModal } from './TransactionModal';
 
-type Tab = 'transactions' | 'matrix' | 'reports' | 'forecast' | 'accounts';
+type Tab = 'transactions' | 'matrix' | 'cards' | 'budgets' | 'fin-goals' | 'reports' | 'forecast' | 'accounts';
 
 export default function FinancePage() {
   const [params, setParams] = useSearchParams();
@@ -52,6 +55,11 @@ export default function FinancePage() {
 
   const transactions = useList('transactions');
   const accounts = useList('accounts');
+  const creditCards = useList('creditCards');
+  const creditCardInvoices = useList('creditCardInvoices');
+  const budgets = useList('budgets');
+  const financialTransfers = useList('financialTransfers');
+  const financialGoals = useList('financialGoals');
   const { all: categories, byId: catById } = useCategories();
   const run = useAction();
   const confirm = useConfirm();
@@ -59,7 +67,18 @@ export default function FinancePage() {
   const [modalInitial, setModalInitial] = useState<(Partial<Transaction> & { type: TransactionType }) | null>(null);
   const [groupDeleteTarget, setGroupDeleteTarget] = useState<Transaction | null>(null);
 
-  if (!transactions || !accounts || categories === undefined) return <Spinner />;
+  if (
+    !transactions ||
+    !accounts ||
+    !creditCards ||
+    !creditCardInvoices ||
+    !budgets ||
+    !financialTransfers ||
+    !financialGoals ||
+    categories === undefined
+  ) {
+    return <Spinner />;
+  }
 
   const duplicateTx = async (t: Transaction) => {
     const {
@@ -125,6 +144,9 @@ export default function FinancePage() {
           options={[
             { value: 'transactions', label: 'Lançamentos' },
             { value: 'matrix', label: 'Painel BI' },
+            { value: 'cards', label: 'Cartões' },
+            { value: 'budgets', label: 'Orçamentos' },
+            { value: 'fin-goals', label: 'Metas Fin.' },
             { value: 'reports', label: 'Relatórios' },
             { value: 'forecast', label: 'Previsão' },
             { value: 'accounts', label: 'Contas' },
@@ -145,14 +167,26 @@ export default function FinancePage() {
         />
       )}
       {tab === 'matrix' && <MatrixBITab accounts={accounts} transactions={transactions} categories={categories} />}
+      {tab === 'cards' && (
+        <CreditCardsTab
+          cards={creditCards}
+          invoices={creditCardInvoices}
+          transactions={transactions}
+          accounts={accounts}
+        />
+      )}
+      {tab === 'budgets' && <BudgetsTab budgets={budgets} transactions={transactions} categories={categories} />}
+      {tab === 'fin-goals' && <FinancialGoalsTab goals={financialGoals} />}
       {tab === 'reports' && <ReportsTab transactions={transactions} categories={categories} accounts={accounts} />}
-      {tab === 'forecast' && <ForecastTab accounts={accounts} transactions={transactions} />}
-      {tab === 'accounts' && <AccountsTab accounts={accounts} transactions={transactions} />}
+      {tab === 'forecast' && <ForecastTab accounts={accounts} transactions={transactions} transfers={financialTransfers} />}
+      {tab === 'accounts' && <AccountsTab accounts={accounts} transactions={transactions} transfers={financialTransfers} />}
 
       {modalInitial && (
         <TransactionModal
           initial={modalInitial}
           accounts={accounts}
+          creditCards={creditCards}
+          existingTransactions={transactions}
           onClose={() => setModalInitial(null)}
           onDuplicate={(t) => void duplicateTx(t)}
           onDelete={(t) => void deleteTx(t)}

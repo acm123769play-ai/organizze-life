@@ -1,4 +1,4 @@
--- Organizze Life — Supabase PostgreSQL Schema & Row Level Security
+-- Organizze Life: Supabase PostgreSQL Schema & Row Level Security
 -- Execute no SQL Editor do Supabase.
 
 -- 1. Settings

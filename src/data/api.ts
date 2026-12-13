@@ -1,91 +1,16 @@
 import { useEffect, useState } from 'react';
 import { requireSupabase } from '@/lib/supabase';
-import type {
-  Account,
-  Assessment,
-  BaseEntity,
-  CalendarEvent,
-  Category,
-  Debt,
-  DebtPayment,
-  Goal,
-  NewEntity,
-  StudyPlan,
-  StudySchedule,
-  StudySession,
-  Subject,
-  Topic,
-  Transaction,
-  WorkPrompt,
-  WorkTask,
-  WorkTimeEntry,
-} from '@/types';
+import type { BaseEntity, NewEntity } from '@/types';
 import { uid } from '@/lib/id';
+import { NULLABLE_DB_COLS, PG_TABLE, USER_TABLES, type EntityMap, type TableName } from './tables';
+
+export { PG_TABLE, USER_TABLES, type EntityMap, type TableName };
 
 /**
- * Data access layer backed by Supabase (PostgreSQL + RLS on `user_id`),
- * with an in-memory reactive cache so `useList` and `useItem` update
- * immediately across components.
+ * Camada de acesso a dados conectada ao Supabase (PostgreSQL + RLS em `user_id`),
+ * com cache reativo em memória para atualização imediata nos componentes.
+ * Também detecta tabelas pendentes de migração SQL (42P01 / PGRST205) sem quebrar a interface.
  */
-
-export interface EntityMap {
-  accounts: Account;
-  categories: Category;
-  transactions: Transaction;
-  debts: Debt;
-  debtPayments: DebtPayment;
-  studyPlans: StudyPlan;
-  subjects: Subject;
-  topics: Topic;
-  studySessions: StudySession;
-  studySchedules: StudySchedule;
-  assessments: Assessment;
-  goals: Goal;
-  events: CalendarEvent;
-  workPrompts: WorkPrompt;
-  workTasks: WorkTask;
-  workTimeEntries: WorkTimeEntry;
-}
-
-export type TableName = keyof EntityMap;
-
-export const USER_TABLES: TableName[] = [
-  'accounts',
-  'categories',
-  'transactions',
-  'debts',
-  'debtPayments',
-  'studyPlans',
-  'subjects',
-  'topics',
-  'studySessions',
-  'studySchedules',
-  'assessments',
-  'goals',
-  'events',
-  'workPrompts',
-  'workTasks',
-  'workTimeEntries',
-];
-
-const PG_TABLE: Record<TableName, string> = {
-  accounts: 'accounts',
-  categories: 'categories',
-  transactions: 'transactions',
-  debts: 'debts',
-  debtPayments: 'debt_payments',
-  studyPlans: 'study_plans',
-  subjects: 'subjects',
-  topics: 'topics',
-  studySessions: 'study_sessions',
-  studySchedules: 'study_schedules',
-  assessments: 'assessments',
-  goals: 'goals',
-  events: 'events',
-  workPrompts: 'work_prompts',
-  workTasks: 'work_tasks',
-  workTimeEntries: 'work_time_entries',
-};
 
 const toSnakeKey = (k: string) => k.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
 const toCamelKey = (k: string) => k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
@@ -103,11 +28,18 @@ export function rowFromDb<T>(row: Record<string, unknown>): T {
   for (const [k, v] of Object.entries(row)) {
     if (v !== null && v !== undefined) {
       out[toCamelKey(k)] = v;
-    } else if (k === 'parent_id' || k === 'category_id' || k === 'subcategory_id' || k === 'account_id' || k === 'group_id' || k === 'group_kind' || k === 'debt_payment_id' || k === 'transaction_id' || k === 'subject_id' || k === 'topic_id' || k === 'deadline' || k === 'due_date' || k === 'completed_at' || k === 'reminder_minutes' || k === 'reminded_at' || k === 'interest_rate') {
+    } else if (NULLABLE_DB_COLS.has(k)) {
       out[toCamelKey(k)] = null;
     }
   }
   return out as T;
+}
+
+export function isMissingRelationError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  if (err.code === '42P01' || err.code === 'PGRST205') return true;
+  const msg = (err.message ?? '').toLowerCase();
+  return msg.includes('does not exist') || msg.includes('could not find the table');
 }
 
 let currentUserId: string | null = null;
@@ -119,6 +51,7 @@ type CacheEntry = {
 
 const cache = new Map<string, CacheEntry>();
 const listeners = new Map<string, Set<() => void>>();
+const missingTables = new Set<TableName>();
 
 function cacheKey(userId: string, name: TableName) {
   return `${userId}:${name}`;
@@ -129,8 +62,13 @@ function notify(userId: string, name: TableName) {
   if (subs) subs.forEach((fn) => fn());
 }
 
+export function getMissingTables(): TableName[] {
+  return Array.from(missingTables);
+}
+
 export function clearDataCache() {
   cache.clear();
+  missingTables.clear();
   listeners.forEach((subs) => subs.forEach((fn) => fn()));
 }
 
@@ -157,7 +95,16 @@ async function fetchTable<K extends TableName>(userId: string, name: K): Promise
   const sb = requireSupabase();
   const promise = (async () => {
     const { data, error } = await sb.from(PG_TABLE[name]).select('*').eq('user_id', userId);
-    if (error) throw new Error(error.message);
+    if (error) {
+      if (isMissingRelationError(error)) {
+        missingTables.add(name);
+        cache.set(key, { rows: [] });
+        notify(userId, name);
+        return [] as EntityMap[K][];
+      }
+      throw new Error(error.message);
+    }
+    missingTables.delete(name);
     const parsed = (data ?? []).map((r) => rowFromDb<EntityMap[K]>(r as Record<string, unknown>));
     cache.set(key, { rows: parsed });
     notify(userId, name);
@@ -173,7 +120,7 @@ async function fetchTable<K extends TableName>(userId: string, name: K): Promise
   }
 }
 
-/** Reactive list of all records of a table for the current user. `undefined` while loading. */
+/** Lista reativa de todos os registros de uma tabela do usuário atual (`undefined` enquanto carrega). */
 export function useList<K extends TableName>(name: K): EntityMap[K][] | undefined {
   const userId = currentUserId;
   const [, setTick] = useState(0);
@@ -204,7 +151,7 @@ export function useList<K extends TableName>(name: K): EntityMap[K][] | undefine
   return entry?.rows as EntityMap[K][] | undefined;
 }
 
-/** Reactive single record (only if owned by current user). `null` = not found. */
+/** Registro único reativo (somente se pertencer ao usuário atual). `null` = não encontrado. */
 export function useItem<K extends TableName>(name: K, id: string | undefined): EntityMap[K] | null | undefined {
   const list = useList(name);
   if (!id || !currentUserId) return null;
@@ -229,7 +176,12 @@ export async function create<K extends TableName>(name: K, data: NewEntity<Entit
   const row = { ...data, id: uid(), userId, createdAt: ts, updatedAt: ts } as EntityMap[K];
 
   const { error } = await sb.from(PG_TABLE[name]).insert(rowToDb(row as unknown as Record<string, unknown>));
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (isMissingRelationError(error)) {
+      throw new Error('Tabela ainda não migrada no Supabase. Execute supabase/migrations/002_platform_expansion.sql.');
+    }
+    throw new Error(error.message);
+  }
 
   const key = cacheKey(userId, name);
   const entry = cache.get(key);
@@ -250,7 +202,12 @@ export async function bulkCreate<K extends TableName>(name: K, items: NewEntity<
   const { error } = await sb
     .from(PG_TABLE[name])
     .insert(rows.map((r) => rowToDb(r as unknown as Record<string, unknown>)));
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (isMissingRelationError(error)) {
+      throw new Error('Tabela ainda não migrada no Supabase. Execute supabase/migrations/002_platform_expansion.sql.');
+    }
+    throw new Error(error.message);
+  }
 
   const key = cacheKey(userId, name);
   const entry = cache.get(key);
@@ -314,7 +271,6 @@ export async function removeMany<K extends TableName>(name: K, ids: string[]): P
   }
 }
 
-/** Run several writes sequentially (Supabase PostgREST does not expose client multi-table transactions). */
 export async function transaction<T>(_tables: TableName[], fn: () => Promise<T>): Promise<T> {
   return fn();
 }

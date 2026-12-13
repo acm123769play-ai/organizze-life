@@ -74,13 +74,19 @@ export const DEFAULT_CATEGORIES: { kind: CategoryKind; name: string; color: stri
 ];
 
 export const MODULES: { id: ModuleId; title: string; description: string; path: string }[] = [
-  { id: 'finance', title: 'Gestão Financeira', description: 'Receitas, despesas e relatórios', path: '/finance' },
-  { id: 'debts', title: 'Minhas Dívidas', description: 'Saldos, parcelas e pagamentos', path: '/debts' },
-  { id: 'study', title: 'Planner de Estudos', description: 'Cursos, sessões e prazos', path: '/study' },
-  { id: 'goals', title: 'Minhas Metas', description: 'Objetivos e marcos', path: '/goals' },
-  { id: 'work', title: 'Trabalho e Prompts', description: 'Prompts, chamados, tarefas e horas', path: '/work' },
-  { id: 'calendar', title: 'Agenda e Tarefas', description: 'Tudo no seu calendário', path: '/calendar' },
-  { id: 'settings', title: 'Personalização', description: 'Categorias, preferências e backup', path: '/settings' },
+  { id: 'finance', title: 'Gestão Financeira', description: 'Receitas, despesas, cartões, orçamentos e BI', path: '/finance' },
+  { id: 'debts', title: 'Minhas Dívidas', description: 'Saldos, parcelas, juros e quitação', path: '/debts' },
+  { id: 'tasks', title: 'Rotina e Tarefas', description: 'Kanban, Eisenhower, rotinas e foco', path: '/tasks' },
+  { id: 'calendar', title: 'Agenda', description: 'Tudo unificado no seu calendário', path: '/calendar' },
+  { id: 'study', title: 'Estudos', description: 'Cursos, sessões, flashcards e idiomas', path: '/study' },
+  { id: 'goals', title: 'Metas', description: 'Objetivos, marcos e progresso', path: '/goals' },
+  { id: 'habits', title: 'Hábitos', description: 'Consistência diária e ofensivas', path: '/habits' },
+  { id: 'ai', title: 'Assistente IA', description: 'Comandos, análises e planejamento', path: '/ai' },
+  { id: 'prompts', title: 'Biblioteca de Prompts', description: 'Templates com variáveis e favoritos', path: '/prompts' },
+  { id: 'notes', title: 'Notas e Documentos', description: 'Pastas, Markdown e arquivos', path: '/notes' },
+  { id: 'work', title: 'Trabalho e Horas', description: 'Chamados, entregas e apontamentos', path: '/work' },
+  { id: 'reports', title: 'Relatórios', description: 'Análises consolidadas e exportações', path: '/reports' },
+  { id: 'settings', title: 'Configurações', description: 'Tema, categorias, backup e LGPD', path: '/settings' },
 ];
 
 export const CURRENCIES = [

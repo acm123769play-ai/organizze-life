@@ -47,8 +47,9 @@ import { buildDebtMatrix, computeDebt, DEBT_STATUS_LABEL, type DebtMatrixRow } f
 import { sum } from '@/lib/money';
 import type { DebtStatus, Transaction } from '@/types';
 import { DebtModal } from './DebtModal';
+import { DebtSimulatorPanel } from './DebtSimulatorPanel';
 
-type ViewTab = 'matrix' | 'cards';
+type ViewTab = 'matrix' | 'cards' | 'simulator';
 type SortBy = 'due' | 'balance' | 'interest';
 type MatrixFilter = 'all' | 'open' | 'paid';
 
@@ -224,6 +225,7 @@ export default function DebtsPage() {
           options={[
             { value: 'matrix', label: 'Planilha Mensal' },
             { value: 'cards', label: `Contratos (${debts.length})` },
+            { value: 'simulator', label: 'Simulador' },
           ]}
         />
         {contractTotals.overdueCount > 0 && (
@@ -334,7 +336,7 @@ export default function DebtsPage() {
                         <td className="sticky left-0 z-10 bg-slate-50 px-3 py-2.5">Total mensal</td>
                         {matrix.monthTotals.map((t) => (
                           <td key={t.month} className="px-2.5 py-2.5 text-right tabular">
-                            {t.total > 0 ? money(t.total) : '—'}
+                            {t.total > 0 ? money(t.total) : '-'}
                           </td>
                         ))}
                         <td className="bg-slate-100 px-3 py-2.5 text-right tabular text-negative">
@@ -529,6 +531,8 @@ export default function DebtsPage() {
         </div>
       )}
 
+      {view === 'simulator' && <DebtSimulatorPanel debts={debts} payments={payments} />}
+
       {modalOpen && <DebtModal onClose={() => setModalOpen(false)} />}
     </div>
   );
@@ -561,7 +565,7 @@ function DebtSpreadsheetRow({
         if (!cell || cell.amount === 0) {
           return (
             <td key={m} className="px-2.5 py-2.5 text-right tabular text-slate-300">
-              —
+              -
             </td>
           );
         }
