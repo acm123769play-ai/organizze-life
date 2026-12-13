@@ -1,13 +1,16 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Clock, GraduationCap, Plus } from 'lucide-react';
-import { Badge, Button, Card, ColorDot, EmptyState, PageHeader, ProgressBar, Spinner, StatCard, Toggle } from '@/components/ui';
+import { Badge, Button, Card, ColorDot, EmptyState, PageHeader, ProgressBar, Segmented, Spinner, StatCard, Toggle } from '@/components/ui';
 import { useFormat, useSettings } from '@/context/settings';
 import { useList } from '@/data/api';
 import { minutesToLabel, today } from '@/lib/dates';
 import { minutesInRange, topicProgress, weekRange } from '@/lib/study';
 import { sum } from '@/lib/money';
+import { FlashcardsSection, LanguagesSection } from './StudyExtraTabs';
 import { PlanModal, SessionModal } from './StudyModals';
+
+type StudyTab = 'plans' | 'flashcards' | 'languages';
 
 export default function StudyPage() {
   const settings = useSettings();
@@ -18,6 +21,7 @@ export default function StudyPage() {
   const sessions = useList('studySessions');
   const assessments = useList('assessments');
 
+  const [tab, setTab] = useState<StudyTab>('plans');
   const [showArchived, setShowArchived] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
   const [sessionOpen, setSessionOpen] = useState(false);
@@ -68,13 +72,26 @@ export default function StudyPage() {
         <StatCard label="Planos ativos" value={activePlans.length} />
       </div>
 
-      {plans.some((p) => p.archived) && (
+      <Segmented
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'plans', label: 'Planos e Matérias' },
+          { value: 'flashcards', label: 'Flashcards' },
+          { value: 'languages', label: 'Idiomas' },
+        ]}
+      />
+
+      {tab === 'flashcards' && <FlashcardsSection plans={plans} />}
+      {tab === 'languages' && <LanguagesSection />}
+
+      {tab === 'plans' && plans.some((p) => p.archived) && (
         <div className="flex justify-end">
           <Toggle checked={showArchived} onChange={setShowArchived} label="Mostrar arquivados" />
         </div>
       )}
 
-      {visiblePlans.length === 0 ? (
+      {tab === 'plans' && (visiblePlans.length === 0 ? (
         <Card>
           <EmptyState
             icon={GraduationCap}
@@ -135,7 +152,7 @@ export default function StudyPage() {
             );
           })}
         </div>
-      )}
+      ))}
 
       {planOpen && <PlanModal onClose={() => setPlanOpen(false)} />}
       {sessionOpen && (

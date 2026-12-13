@@ -16,7 +16,7 @@ import {
 } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import clsx from 'clsx';
-import { Bell, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Edit2, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Bell, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Download, Edit2, Plus, Trash2 } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -40,11 +40,12 @@ import {
 import { create, remove, update, useList } from '@/data/api';
 import { useFormat, useSettings } from '@/context/settings';
 import { useCategories } from '@/hooks/useCategories';
+import { downloadTextFile } from '@/lib/csv';
 import { isValidISODate, toISODate, today } from '@/lib/dates';
 import { computeDebt, upcomingInstallments } from '@/lib/debts';
 import type { CalendarEvent } from '@/types';
 
-type ViewMode = 'month' | 'week' | 'day';
+type ViewMode = 'month' | 'week' | 'day' | 'agenda';
 type SourceFilter = 'all' | 'personal' | 'work' | 'study' | 'finance' | 'debts' | 'goals';
 
 interface UnifiedItem {
@@ -102,6 +103,7 @@ export default function CalendarPage() {
   const plans = useList('studyPlans');
   const goals = useList('goals');
   const workTasks = useList('workTasks');
+  const tasks = useList('tasks');
   const { parents: eventCats, byId: catById } = useCategories('event');
 
   const todayISO = today();
@@ -242,12 +244,33 @@ export default function CalendarPage() {
           onToggleDone: () => update('workTasks', wt.id, { status: done ? 'pending' : 'done' }),
         });
       }
+
+      for (const tk of tasks ?? []) {
+        if (!tk.dueDate || tk.status === 'canceled') continue;
+        const done = tk.status === 'done';
+        list.push({
+          id: `tk-${tk.id}`,
+          source: 'personal',
+          date: tk.dueDate,
+          time: tk.startTime ?? undefined,
+          title: `Tarefa: ${tk.title}`,
+          subtitle: tk.category || 'Rotina e Tarefas',
+          color: '#4f46e5',
+          done,
+          overdue: !done && tk.dueDate < todayISO,
+          onToggleDone: () =>
+            update('tasks', tk.id, {
+              status: done ? 'not_started' : 'done',
+              completedAt: done ? null : new Date().toISOString(),
+            }),
+        });
+      }
     }
 
     return list
       .filter((it) => sourceFilter === 'all' || it.source === sourceFilter)
       .sort((a, b) => (a.date !== b.date ? a.date.localeCompare(b.date) : (a.time ?? '99:99').localeCompare(b.time ?? '99:99')));
-  }, [events, transactions, debts, debtPayments, sessions, assessments, plans, goals, workTasks, categoryFilter, catById, todayISO, money, range.end, range.start, sourceFilter]);
+  }, [events, transactions, debts, debtPayments, sessions, assessments, plans, goals, workTasks, tasks, categoryFilter, catById, todayISO, money, range.end, range.start, sourceFilter]);
 
   const loading = !events || !transactions || !debts || !debtPayments || !sessions || !assessments || !plans || !goals;
 
@@ -298,7 +321,33 @@ export default function CalendarPage() {
   }, [range.start, range.end]);
 
   const dayItems = useMemo(() => items.filter((i) => i.date === cursor), [items, cursor]);
+  const dayConflicts = useMemo(() => {
+    const timed = dayItems.filter((i) => i.time);
+    const seen = new Set<string>();
+    const dupes: string[] = [];
+    for (const it of timed) {
+      if (seen.has(it.time!)) dupes.push(it.time!);
+      seen.add(it.time!);
+    }
+    return dupes;
+  }, [dayItems]);
   const upcoming = useMemo(() => items.filter((i) => i.date >= todayISO && !i.done).slice(0, 12), [items, todayISO]);
+
+  const exportIcs = () => {
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Organizze Life//Agenda//PT-BR'];
+    for (const it of items.slice(0, 200)) {
+      const dt = it.date.replace(/-/g, '');
+      const tm = it.time ? `T${it.time.replace(':', '')}00` : '';
+      lines.push('BEGIN:VEVENT');
+      lines.push(`UID:${it.id}@organizze-life`);
+      lines.push(`DTSTART${tm ? '' : ';VALUE=DATE'}:${dt}${tm}`);
+      lines.push(`SUMMARY:${it.title.replace(/[\r\n]/g, ' ')}`);
+      if (it.subtitle) lines.push(`DESCRIPTION:${it.subtitle.replace(/[\r\n]/g, ' ')}`);
+      lines.push('END:VEVENT');
+    }
+    lines.push('END:VCALENDAR');
+    downloadTextFile(`agenda-${todayISO}.ics`, lines.join('\r\n'), 'text/calendar;charset=utf-8');
+  };
 
   const headerLabel = useMemo(() => {
     const d = parseISO(cursor);
@@ -315,9 +364,14 @@ export default function CalendarPage() {
         title="Agenda e Tarefas"
         subtitle="Tarefas, compromissos, estudos, finanças, dívidas e metas"
         actions={
-          <Button icon={<Plus className="h-4 w-4" />} onClick={() => openNew(cursor)}>
-            Novo evento
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="secondary" size="sm" icon={<Download className="h-4 w-4" />} onClick={exportIcs}>
+              Exportar .ics
+            </Button>
+            <Button icon={<Plus className="h-4 w-4" />} onClick={() => openNew(cursor)}>
+              Novo evento
+            </Button>
+          </div>
         }
       />
 
@@ -342,6 +396,7 @@ export default function CalendarPage() {
             { value: 'day', label: 'Dia' },
             { value: 'week', label: 'Semana' },
             { value: 'month', label: 'Mês' },
+            { value: 'agenda', label: 'Agenda' },
           ]}
         />
       </div>
@@ -451,12 +506,44 @@ export default function CalendarPage() {
             </div>
           )}
 
-          {view !== 'week' && (
+          {view === 'agenda' && (
             <Card>
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-slate-900">
-                  {fmtDate(cursor)} {cursor === todayISO && <Badge tone="brand">Hoje</Badge>}
-                </h2>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-50">Lista cronológica de compromissos</h2>
+                <span className="text-xs text-slate-400">{items.filter((i) => i.date >= todayISO).length} próximo(s)</span>
+              </div>
+              {items.filter((i) => i.date >= todayISO).length === 0 ? (
+                <EmptyState icon={CalendarIcon} title="Agenda livre" message="Nenhum compromisso futuro encontrado para os filtros atuais." />
+              ) : (
+                <div className="space-y-2">
+                  {items
+                    .filter((i) => i.date >= todayISO)
+                    .slice(0, 60)
+                    .map((it) => (
+                      <div key={it.id} className="space-y-1">
+                        <p className="text-xs font-semibold text-slate-500">{fmtDate(it.date)}</p>
+                        <CalendarItemRow item={it} onEdit={openEdit} onDelete={handleDelete} />
+                      </div>
+                    ))}
+                </div>
+              )}
+            </Card>
+          )}
+
+          {view !== 'week' && view !== 'agenda' && (
+            <Card>
+              <div className="mb-3 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+                    {fmtDate(cursor)} {cursor === todayISO && <Badge tone="brand">Hoje</Badge>}
+                  </h2>
+                  {dayConflicts.length > 0 && (
+                    <Badge tone="warn">
+                      <AlertTriangle className="mr-1 inline h-3 w-3" />
+                      Conflito de horário ({dayConflicts[0]})
+                    </Badge>
+                  )}
+                </div>
                 <Button size="sm" variant="secondary" icon={<Plus className="h-3.5 w-3.5" />} onClick={() => openNew(cursor)}>
                   Adicionar
                 </Button>
